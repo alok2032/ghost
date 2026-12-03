@@ -912,8 +912,11 @@ class GitHubPluginEngine @JvmOverloads constructor(
                 reqBuilder.header("Authorization", "Bearer $githubToken")
             }
             val request = reqBuilder.get().build()
+            val normalizedApiBase = githubApiBaseUrl.trimEnd('/')
+            val normalizedRawBase = githubRawBaseUrl.trimEnd('/')
             val isLiveHttps = url.startsWith("https://", ignoreCase = true) &&
-                githubApiBaseUrl == "https://api.github.com/"
+                (normalizedApiBase == "https://api.github.com" || normalizedRawBase == "https://raw.githubusercontent.com") &&
+                (url.startsWith("https://api.github.com", ignoreCase = true) || url.startsWith("https://raw.githubusercontent.com", ignoreCase = true))
             val response = if (isLiveHttps) {
                 com.ayra.ai.app.security.NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(
                     client = httpClient,

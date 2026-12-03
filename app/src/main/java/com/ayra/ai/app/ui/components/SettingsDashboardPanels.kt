@@ -125,7 +125,7 @@ fun PersonalizationAndMemoryPanel(
                     selected = thinkingMode == id,
                     onClick = { AyraPreferences.setThinkingMode(context, id) },
                     label = { Text(label, fontSize = 11.sp) },
-                    modifier = Modifier.testTag("thinking_mode_$id")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("thinking_mode_$id")
                 )
             }
         }
@@ -153,7 +153,8 @@ fun PersonalizationAndMemoryPanel(
                             text = if (style == "GF_COMPANION") "COMPANION (18+)" else style.replace("_", " "),
                             fontSize = 10.sp
                         )
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
             }
         }
@@ -164,16 +165,22 @@ fun PersonalizationAndMemoryPanel(
                 title = { Text("18+ Companion Persona Confirmation", fontWeight = FontWeight.Bold) },
                 text = { Text("Companion Mode uses affectionate, personal conversational tones intended only for adults (18+). Confirm you are 18+ to enable this optional mode.") },
                 confirmButton = {
-                    Button(onClick = {
-                        AyraPreferences.setCompanionAgeVerified(context, true)
-                        activePersona = "GF_COMPANION"
-                        AyraPreferences.savePersona(context, "GF_COMPANION")
-                        onPersonaStyleSelected("GF_COMPANION")
-                        showCompanionAgeGate = false
-                    }) { Text("Confirm 18+ & Enable") }
+                    Button(
+                        onClick = {
+                            AyraPreferences.setCompanionAgeVerified(context, true)
+                            activePersona = "GF_COMPANION"
+                            AyraPreferences.savePersona(context, "GF_COMPANION")
+                            onPersonaStyleSelected("GF_COMPANION")
+                            showCompanionAgeGate = false
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Confirm 18+ & Enable") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCompanionAgeGate = false }) { Text("Cancel") }
+                    TextButton(
+                        onClick = { showCompanionAgeGate = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Cancel") }
                 }
             )
         }
@@ -200,12 +207,22 @@ fun PersonalizationAndMemoryPanel(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("none", "low", "moderate", "high").forEach { freq ->
-                        FilterChip(selected = emojiFreq == freq, onClick = { emojiFreq = freq; AyraPreferences.setEmojiFrequency(context, freq) }, label = { Text("Emoji: $freq", fontSize = 10.sp) })
+                        FilterChip(
+                            selected = emojiFreq == freq,
+                            onClick = { emojiFreq = freq; AyraPreferences.setEmojiFrequency(context, freq) },
+                            label = { Text("Emoji: $freq", fontSize = 10.sp) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("short", "medium", "long", "comprehensive").forEach { len ->
-                        FilterChip(selected = respLength == len, onClick = { respLength = len; AyraPreferences.setResponseLength(context, len) }, label = { Text("Len: $len", fontSize = 10.sp) })
+                        FilterChip(
+                            selected = respLength == len,
+                            onClick = { respLength = len; AyraPreferences.setResponseLength(context, len) },
+                            label = { Text("Len: $len", fontSize = 10.sp) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
                     }
                 }
             }
@@ -255,7 +272,7 @@ fun PersonalizationAndMemoryPanel(
                                 )
                                 Toast.makeText(context, "Encrypted personalization saved!", Toast.LENGTH_SHORT).show()
                             },
-                            modifier = Modifier.fillMaxWidth().testTag("save_personalization_button")
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_personalization_button")
                         ) { Text("Save Custom Instructions") }
                     }
                 }
@@ -269,7 +286,7 @@ fun PersonalizationAndMemoryPanel(
 
         OutlinedButton(
             onClick = onOpenMemoryVault,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
         ) { Text("Open Encrypted Memory Vault (Manage / Search / Edit)") }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +332,7 @@ fun PersonalizationAndMemoryPanel(
                     AyraPreferences.clearAllMemory(context)
                     facts = emptyList()
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) { Text("Clear All Remembered Facts") }
         }
     }
@@ -424,7 +441,8 @@ fun DeviceAndUsageDashboardPanel(
                                 }
                             }
                         },
-                        enabled = !isProbingOllama
+                        enabled = !isProbingOllama,
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         if (isProbingOllama) CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         else {
@@ -446,7 +464,7 @@ fun DeviceAndUsageDashboardPanel(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Recorded AI Provider Call Telemetry", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     if (usageMetrics.isNotEmpty()) {
-                        OutlinedButton(onClick = { AiUsageTracker.clearAll(context) }) { Text("Reset", fontSize = 11.sp) }
+                        OutlinedButton(onClick = { AiUsageTracker.clearAll(context) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reset", fontSize = 11.sp) }
                     }
                 }
                 Text(
@@ -478,10 +496,10 @@ fun DeviceAndUsageDashboardPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onOpenModels, modifier = Modifier.weight(1f)) { Text("Models & Keys Hub") }
-            OutlinedButton(onClick = onOpenTools, modifier = Modifier.weight(1f)) { Text("Tools & Plugins") }
+            Button(onClick = onOpenModels, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Models & Keys Hub") }
+            OutlinedButton(onClick = onOpenTools, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Tools & Plugins") }
         }
-        OutlinedButton(onClick = onOpenSecurityCenter, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onOpenSecurityCenter, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Open Zero-Trust Security Vault")

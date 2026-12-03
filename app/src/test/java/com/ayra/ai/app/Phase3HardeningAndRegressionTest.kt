@@ -347,8 +347,8 @@ class Phase3HardeningAndRegressionTest {
 
     @Test
     fun modelCatalogTracksRateLimitRetiredUnavailableAndProvenanceAccurately() {
-        ModelCatalog.markModelUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_LLAMA_MODEL, 429, "Quota exceeded")
-        val rateLimited = ModelCatalog.findEntry(AiProviderType.GROQ, ExternalAiProviders.GROQ_LLAMA_MODEL)
+        ModelCatalog.markModelUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_GPT_OSS_MODEL, 429, "Quota exceeded")
+        val rateLimited = ModelCatalog.findEntry(AiProviderType.GROQ, ExternalAiProviders.GROQ_GPT_OSS_MODEL)
         assertNotNull(rateLimited)
         assertEquals(ModelVerificationStatus.RATE_LIMITED, rateLimited!!.verificationStatus)
         assertEquals("Quota exceeded", rateLimited.failureReason)

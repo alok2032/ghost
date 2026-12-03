@@ -493,7 +493,8 @@ fun SpecializedIntegrationKeyCard(
                         AndroidHardeningHelper.readPlainTextFromClipboard(context)?.let {
                             if (it.isNotBlank()) keyInput = it.trim()
                         }
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Paste", style = MaterialTheme.typography.labelMedium)
                 }
@@ -501,7 +502,8 @@ fun SpecializedIntegrationKeyCard(
                 if (keyInput.isNotBlank()) {
                     TextButton(
                         enabled = !editsLocked,
-                        onClick = { showClearConfirm = true }
+                        onClick = { showClearConfirm = true },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("Clear", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     }

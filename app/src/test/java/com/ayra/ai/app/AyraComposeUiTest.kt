@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -270,7 +271,7 @@ class AyraComposeUiTest {
         composeRule.waitForIdle()
 
         assertTrue(AyraPreferences.hasExternalAiConsent(context))
-        composeRule.onNodeWithText("Active ✓", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("provider_status_badge_groq").performScrollTo().assertIsDisplayed().assertTextEquals("Active ✓")
         composeRule.onNodeWithText("NVIDIA • Llama 3.3 70B Instruct (Verified Default)").performScrollTo().assertIsDisplayed()
     }
 

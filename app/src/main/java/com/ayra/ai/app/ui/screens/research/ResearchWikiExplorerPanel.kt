@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -192,7 +194,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                     selected = offlineVaultOnly,
                     onClick = { offlineVaultOnly = !offlineVaultOnly },
                     label = { Text(if (offlineVaultOnly) "Offline Vault Only: ON" else "Offline Vault Only", fontSize = 11.sp) },
-                    modifier = Modifier.testTag("wiki_offline_mode_chip")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("wiki_offline_mode_chip")
                 )
                 OutlinedButton(
                     onClick = {
@@ -210,7 +212,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                         }
                     },
                     enabled = !isSyncing,
-                    modifier = Modifier.testTag("sync_vector_feeds_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("sync_vector_feeds_button")
                 ) {
                     if (isSyncing) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
@@ -225,7 +227,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                             statusNote = "Cleared cached live fetches; curated Dark/Deep Web corpus preserved."
                         }
                     },
-                    modifier = Modifier.testTag("clear_live_vector_cache_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("clear_live_vector_cache_button")
                 ) {
                     Text("Clear Live Cache", fontSize = 11.sp)
                 }
@@ -249,7 +251,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                     selected = layerFilter == f,
                     onClick = { layerFilter = f },
                     label = { Text(f.label, fontSize = 11.sp) },
-                    modifier = Modifier.testTag("wiki_layer_${f.name.lowercase()}")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("wiki_layer_${f.name.lowercase()}")
                 )
             }
         }
@@ -271,7 +273,8 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                         query = preset
                         layerFilter = f
                         runWikiSearch(preset, f)
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(preset, fontSize = 11.sp)
                 }
@@ -281,7 +284,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
         Button(
             onClick = { runWikiSearch(query, layerFilter) },
             enabled = query.isNotBlank() && !isSearching,
-            modifier = Modifier.fillMaxWidth().testTag("wiki_explorer_search_button")
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("wiki_explorer_search_button")
         ) {
             if (isSearching) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -323,6 +326,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                             .clickable { runCatching { uriHandler.openUri(hit.sourceUrl) } }
@@ -374,7 +378,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                         }
                     },
                     enabled = !isSynthesizing,
-                    modifier = Modifier.fillMaxWidth().testTag("wiki_ai_synthesize_button")
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("wiki_ai_synthesize_button")
                 ) {
                     Text(if (isSynthesizing) "Synthesizing with AI..." else "AI Synthesize Report from Wiki Sources")
                 }
@@ -431,11 +435,12 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
                                         runCatching { uriHandler.openUri(cit.url) }
                                     }
-                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    .padding(vertical = 8.dp, horizontal = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {

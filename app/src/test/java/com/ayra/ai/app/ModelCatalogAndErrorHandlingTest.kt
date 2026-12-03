@@ -96,10 +96,10 @@ class ModelCatalogAndErrorHandlingTest {
             prompt = "Explain binary search trees",
             systemPrompt = "Be concise",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         )
         assertTrue(resp.text.contains("Fallback response from verified Qwen3 32B"))
-        assertTrue(ModelCatalog.isModelTemporarilyUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_LLAMA_MODEL))
+        assertTrue(ModelCatalog.isModelTemporarilyUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_GPT_OSS_MODEL))
     }
 
     @Test
@@ -120,7 +120,7 @@ class ModelCatalogAndErrorHandlingTest {
             prompt = "Write a concise haiku",
             systemPrompt = "Be helpful",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         )
         assertTrue(resp.text.contains("Recovered after 429 retry"))
         assertEquals(2, server.requestCount)
@@ -142,7 +142,7 @@ class ModelCatalogAndErrorHandlingTest {
                 prompt = "Test unauthorized handling",
                 systemPrompt = "Be helpful",
                 preferredProvider = AiProviderType.GROQ,
-                preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+                preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
             )
         } catch (e: Throwable) {
             thrownError = e

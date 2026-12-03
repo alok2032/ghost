@@ -319,11 +319,12 @@ fun AyraWorkspaceHost(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(uiConfig.accentColor.copy(alpha = 0.10f))
                                 .clickable { navigateTo(AyraDestination.PROJECTS_ASSISTANTS) }
                                 .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.Center
                         ) {
                             activeProject?.let {
                                 Text("Project: ${it.name}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = uiConfig.accentColor)
@@ -385,6 +386,7 @@ fun AyraWorkspaceHost(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
                                     if (selected) uiConfig.accentColor.copy(alpha = 0.14f)

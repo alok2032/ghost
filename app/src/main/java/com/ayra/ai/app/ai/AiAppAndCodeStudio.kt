@@ -34,7 +34,7 @@ object AiAppAndCodeStudio {
             """
             ⚠️ **লাইভ কোড জেনারেশন অফলাইন বা API কী কনফিগার করা নেই**
 
-            "**$cleanSubject**"-এর জন্য আসল, কাস্টম কোড তৈরি করতে একটি সক্রিয় এআই প্রোভাইডার (Firebase Gemini AI, Groq, Cerebras, SambaNova, GitHub Models, বা OpenRouter) এবং ইন্টারনেট সংযোগ প্রয়োজন। Ayra AI কোনো নকল বা আগে থেকে বানানো টেমপ্লেট কোড দেখায় না।
+            "**$cleanSubject**"-এর জন্য আসল, কাস্টম কোড তৈরি করতে একটি সক্রিয় এআই প্রোভাইডার (Firebase Gemini AI, Groq, Cerebras, SambaNova, বা OpenRouter) এবং ইন্টারনেট সংযোগ প্রয়োজন। Ayra AI কোনো নকল বা আগে থেকে বানানো টেমপ্লেট কোড দেখায় না।
 
             **পরবর্তী পদক্ষেপ:**
             1. **AI Settings**-এ গিয়ে ১-ট্যাপে Multi-AI অ্যাক্টিভ করুন বা API কী যোগ করুন।
@@ -44,7 +44,7 @@ object AiAppAndCodeStudio {
             """
             ⚠️ **Live Code Generation Unavailable (Offline / No Provider Key Configured)**
 
-            Generating real, custom source code for **"$cleanSubject"** requires an active network connection and at least one configured LLM provider (Firebase Gemini AI, Groq, Cerebras, SambaNova, GitHub Models, or OpenRouter). Ayra AI does not emit canned static templates in place of real AI synthesis.
+            Generating real, custom source code for **"$cleanSubject"** requires an active network connection and at least one configured LLM provider (Firebase Gemini AI, Groq, Cerebras, SambaNova, or OpenRouter). Ayra AI does not emit canned static templates in place of real AI synthesis.
 
             **Next Steps:**
             1. Enable Multi-AI in **AI Settings** with 1 tap (or add a free-tier API key) and reconnect to the internet.

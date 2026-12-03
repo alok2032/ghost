@@ -518,7 +518,6 @@ object AyraPreferences {
             getPerplexityKey(context).isNotBlank() ||
             getGroqKey(context).isNotBlank() ||
             getHuggingFaceKey(context).isNotBlank() ||
-            getGitHubModelsKey(context).isNotBlank() ||
             getCerebrasKey(context).isNotBlank() ||
             getSambaNovaKey(context).isNotBlank() ||
             getTavilySearchKey(context).isNotBlank() ||

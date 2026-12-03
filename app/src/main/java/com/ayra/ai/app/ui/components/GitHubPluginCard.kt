@@ -145,7 +145,8 @@ fun GitHubPluginCard(
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(repoUrl)))
                         }
-                    }
+                    },
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,

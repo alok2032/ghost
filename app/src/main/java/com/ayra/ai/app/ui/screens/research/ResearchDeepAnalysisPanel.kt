@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -143,7 +144,7 @@ fun DeepResearchPanel(context: Context) {
                         selected = query == item,
                         onClick = { query = item },
                         label = { Text(item.take(28), fontSize = 11.sp) },
-                        modifier = Modifier.testTag("research_history_chip")
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("research_history_chip")
                     )
                 }
             }
@@ -169,7 +170,7 @@ fun DeepResearchPanel(context: Context) {
                 }
             },
             enabled = query.isNotBlank() && !isRunning,
-            modifier = Modifier.fillMaxWidth().testTag("research_run_button")
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("research_run_button")
         ) {
             if (isRunning) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -229,7 +230,7 @@ fun DeepResearchPanel(context: Context) {
                     }
                 },
                 enabled = webUrlInput.isNotBlank() && !isReadingWeb,
-                modifier = Modifier.testTag("research_fetch_url_button")
+                modifier = Modifier.heightIn(min = 48.dp).testTag("research_fetch_url_button")
             ) {
                 Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -255,7 +256,7 @@ fun DeepResearchPanel(context: Context) {
                             if (pdf != null) shareFile(pdf, "application/pdf", "Share PDF Report")
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("export_pdf_button")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_pdf_button")
                 ) {
                     Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
@@ -271,7 +272,7 @@ fun DeepResearchPanel(context: Context) {
                             shareFile(md, "text/markdown", "Share Markdown (.md)")
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("export_md_button")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_md_button")
                 ) {
                     Text(".MD", fontSize = 12.sp)
                 }
@@ -285,7 +286,7 @@ fun DeepResearchPanel(context: Context) {
                             shareFile(doc, "application/msword", "Share Word (.doc)")
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("export_doc_button")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_doc_button")
                 ) {
                     Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
@@ -310,7 +311,7 @@ fun DeepResearchPanel(context: Context) {
                             )
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("export_docx_button")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_docx_button")
                 ) {
                     Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(4.dp))
@@ -326,7 +327,7 @@ fun DeepResearchPanel(context: Context) {
                             shareFile(csv, "text/csv", "Share Table (.csv)")
                         }
                     },
-                    modifier = Modifier.weight(1f).testTag("export_csv_button")
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("export_csv_button")
                 ) {
                     Text(".CSV", fontSize = 12.sp)
                 }

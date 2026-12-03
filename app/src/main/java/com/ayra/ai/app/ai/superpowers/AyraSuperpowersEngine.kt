@@ -176,7 +176,7 @@ object AyraSuperpowersEngine {
             # ⚡ Ayra AI সুপারপাওয়ার ইঞ্জিন: ${superpower.displayName}
             *Superpowers Protocol (obra/superpowers) — অফলাইন স্ট্যাটাস*
 
-            ⚠️ **লাইভ এআই এক্সিকিউশন চলেনি (অফলাইন / API কী কনফিগার করা নেই):** আপনার অনুরোধ **"$safeQuery"**-এর ওপর রিয়েল এআই বিশ্লেষণ চালাতে ইন্টারনেট সংযোগ ও Gemini / Groq / Cerebras / SambaNova / GitHub Models / OpenRouter-এর মতো যেকোনো ফ্রি-টিয়ার প্রোভাইডার কী সেট করুন।
+            ⚠️ **লাইভ এআই এক্সিকিউশন চলেনি (অফলাইন / API কী কনফিগার করা নেই):** আপনার অনুরোধ **"$safeQuery"**-এর ওপর রিয়েল এআই বিশ্লেষণ চালাতে ইন্টারনেট সংযোগ ও Gemini / Groq / Cerebras / SambaNova / OpenRouter-এর মতো যেকোনো ফ্রি-টিয়ার প্রোভাইডার কী সেট করুন।
 
             ## 📋 সুপারপাওয়ার এক্সিকিউশন চেকলিস্ট (অমীমাংসিত)
             - [ ] **ইনভেস্টিগেশন:** এরর লগ ও ইনপুট প্যারামিটার লাইভ মডেলে যাচাই করা বাকি
@@ -189,7 +189,7 @@ object AyraSuperpowersEngine {
             # ⚡ Ayra AI Superpower Engine: ${superpower.displayName}
             *Superpowers Protocol (obra/superpowers) — Offline Notice*
 
-            ⚠️ **Live Execution Did Not Run (Offline / No Provider Configured):** Real diagnostic synthesis for **"$safeQuery"** requires an active network connection and at least one configured provider (Firebase Gemini AI, Groq, Cerebras, SambaNova, GitHub Models, or OpenRouter) in Settings → AI Provider Keys.
+            ⚠️ **Live Execution Did Not Run (Offline / No Provider Configured):** Real diagnostic synthesis for **"$safeQuery"** requires an active network connection and at least one configured provider (Firebase Gemini AI, Groq, Cerebras, SambaNova, or OpenRouter) in Settings → AI Provider Keys.
 
             ## 📋 Superpowers Execution Checklist (Pending)
             - [ ] **Phase 1 (Diagnosis):** Root cause isolation not yet executed.

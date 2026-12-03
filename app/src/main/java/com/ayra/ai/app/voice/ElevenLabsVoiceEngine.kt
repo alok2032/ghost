@@ -19,17 +19,46 @@ import java.util.concurrent.TimeUnit
  * Allows ultra-realistic AI voice synthesis with low latency.
  * Stores key securely in Android Keystore AES-256.
  */
-class ElevenLabsVoiceEngine(private val context: Context) {
+class ElevenLabsVoiceEngine @JvmOverloads constructor(
+    private val context: Context,
+    private val baseUrlOverride: String? = null,
+    private val customHttpClient: OkHttpClient? = null
+) {
 
-    private val httpClient = com.ayra.ai.app.security.NetworkSecurityHelper.newClient(
+    private val defaultHttpClient = NetworkSecurityHelper.newClient(
         connectTimeoutSec = 15L,
         readTimeoutSec = 30L,
         callTimeoutSec = 45L
     )
 
+    private val activeHttpClient: OkHttpClient
+        get() = customHttpClient ?: defaultHttpClient
+
+    private val effectiveBaseUrl: String
+        get() = (baseUrlOverride?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: "https://api.elevenlabs.io")
+
     // Default Rachel voice ID
     companion object {
         const val DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"
+        private val VOICE_ID_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
+    }
+
+    private fun ensureCloudVoiceAllowed() {
+        if (AyraPreferences.isLocalOnlyAiModeEnabled(context)) {
+            throw SecurityException("ElevenLabs cloud voice synthesis is blocked while Local-Only Privacy Mode is active.")
+        }
+        if (!AyraPreferences.hasExternalAiConsent(context)) {
+            throw SecurityException("External Cloud AI consent is disabled in Security Center.")
+        }
+    }
+
+    private fun executeRequest(url: String, request: Request): okhttp3.Response {
+        val isCustomTestEndpoint = baseUrlOverride != null || customHttpClient != null
+        return if (!isCustomTestEndpoint && url.startsWith("https://", ignoreCase = true)) {
+            NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(activeHttpClient, request)
+        } else {
+            activeHttpClient.newCall(request).execute()
+        }
     }
 
     /**
@@ -39,6 +68,11 @@ class ElevenLabsVoiceEngine(private val context: Context) {
         text: String,
         voiceId: String = DEFAULT_VOICE_ID
     ): ByteArray = withContext(Dispatchers.IO) {
+        ensureCloudVoiceAllowed()
+        val cleanVoiceId = voiceId.trim()
+        if (!VOICE_ID_REGEX.matches(cleanVoiceId)) {
+            throw IllegalArgumentException("Invalid ElevenLabs voice ID format.")
+        }
         val apiKey = AyraPreferences.getElevenLabsKey(context).trim()
         if (apiKey.isBlank()) {
             throw IllegalArgumentException("No ElevenLabs API key configured.")
@@ -53,14 +87,15 @@ class ElevenLabsVoiceEngine(private val context: Context) {
             })
         }
 
+        val url = "$effectiveBaseUrl/v1/text-to-speech/$cleanVoiceId"
         val request = Request.Builder()
-            .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId")
+            .url(url)
             .header("xi-api-key", apiKey)
             .header("Accept", "audio/mpeg")
             .post(jsonPayload.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
-        httpClient.newCall(request).execute().use { resp ->
+        executeRequest(url, request).use { resp ->
             if (resp.code == 401) {
                 throw IOException("Invalid ElevenLabs API key (HTTP 401).")
             }
@@ -81,20 +116,22 @@ class ElevenLabsVoiceEngine(private val context: Context) {
      * Returns latency in milliseconds or throws descriptive error.
      */
     suspend fun testConnection(customKey: String? = null): Long = withContext(Dispatchers.IO) {
+        ensureCloudVoiceAllowed()
         val apiKey = (customKey ?: AyraPreferences.getElevenLabsKey(context)).trim()
         if (apiKey.isBlank()) {
             throw IllegalArgumentException("ElevenLabs API key is empty.")
         }
 
         val start = System.currentTimeMillis()
+        val url = "$effectiveBaseUrl/v1/user"
         val request = Request.Builder()
-            .url("https://api.elevenlabs.io/v1/user")
+            .url(url)
             .header("xi-api-key", apiKey)
             .header("Accept", "application/json")
             .get()
             .build()
 
-        httpClient.newCall(request).execute().use { resp ->
+        executeRequest(url, request).use { resp ->
             if (resp.code == 401) {
                 throw IOException("Invalid ElevenLabs API key (HTTP 401)")
             }

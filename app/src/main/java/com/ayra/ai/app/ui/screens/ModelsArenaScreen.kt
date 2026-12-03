@@ -153,8 +153,14 @@ private fun RegistryHealthPanel(context: android.content.Context) {
     var isDiscovering by remember { mutableStateOf(false) }
     var discoveryStatus by remember { mutableStateOf<String?>(null) }
 
-    val filtered = remember(entries, selectedCategory) {
-        if (selectedCategory == null) entries else entries.filter { it.category == selectedCategory }
+    val activeEntries = remember(entries) {
+        entries.filter {
+            it.healthStatus != ModelHealthStatus.RETIRED &&
+                it.verificationStatus != com.ayra.ai.app.ai.providers.ModelVerificationStatus.RETIRED
+        }
+    }
+    val filtered = remember(activeEntries, selectedCategory) {
+        if (selectedCategory == null) activeEntries else activeEntries.filter { it.category == selectedCategory }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -286,7 +292,7 @@ private fun RegistryHealthPanel(context: android.content.Context) {
             FilterChip(
                 selected = selectedCategory == null,
                 onClick = { selectedCategory = null },
-                label = { Text("All (${entries.size})", fontSize = 11.sp) },
+                label = { Text("All (${activeEntries.size})", fontSize = 11.sp) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("arena_category_all")
             )
             ModelCategory.entries.forEach { cat ->

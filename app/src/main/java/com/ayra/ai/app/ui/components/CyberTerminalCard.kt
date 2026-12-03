@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -253,16 +254,17 @@ fun CyberTerminalCard(
                     "owasp top10",
                     "hash sha256 AyraAI",
                     "cve CVE-2024-3094",
-                    "vpn",
                     "labs"
                 ).forEach { suggestion ->
                     Box(
                         modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xFF131B2E))
                             .border(0.8.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
                             .clickable { submitCommand(suggestion) }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = suggestion,
@@ -385,6 +387,7 @@ fun CyberTerminalCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { authChecked = !authChecked }
                     ) {
                         Checkbox(
@@ -408,22 +411,25 @@ fun CyberTerminalCard(
                         pendingAuthorizedCmd = null
                         executeConfirmed(cmdToConfirm, authorized = true)
                     },
-                    modifier = Modifier.testTag("cyber_auth_confirm_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("cyber_auth_confirm_button")
                 ) {
                     Text("Run Authorized Probe", color = if (authChecked) NeonGreen else TextSecondary)
                 }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    pendingAuthorizedCmd = null
-                    history.add(
-                        TerminalOutput(
-                            command = cmdToConfirm,
-                            output = "Cancelled: Target ownership/authorization not confirmed.",
-                            isError = true
+                TextButton(
+                    onClick = {
+                        pendingAuthorizedCmd = null
+                        history.add(
+                            TerminalOutput(
+                                command = cmdToConfirm,
+                                output = "Cancelled: Target ownership/authorization not confirmed.",
+                                isError = true
+                            )
                         )
-                    )
-                }) {
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel", color = NeonRose)
                 }
             },

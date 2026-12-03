@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -254,11 +255,13 @@ fun ThreeDModelCard(
 
                 Box(
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (useWebGlPbr) NeonPurple.copy(alpha = 0.25f) else Color(0xFF131B2E))
                         .border(1.dp, if (useWebGlPbr) NeonPurple else Color(0x3300FFFF), RoundedCornerShape(8.dp))
                         .clickable { useWebGlPbr = !useWebGlPbr }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = if (useWebGlPbr) "WebGL PBR" else "Wireframe",
@@ -270,11 +273,13 @@ fun ThreeDModelCard(
 
                 Box(
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isAutoSpin) NeonCyan.copy(alpha = 0.25f) else Color(0xFF131B2E))
                         .border(1.dp, if (isAutoSpin) NeonCyan else Color(0x3300FFFF), RoundedCornerShape(8.dp))
                         .clickable { isAutoSpin = !isAutoSpin }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -533,6 +538,7 @@ fun ThreeDModelCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) NeonCyan.copy(alpha = 0.25f) else Color(0xFF131B2E))
                         .border(1.dp, if (isSelected) NeonCyan else Color(0x2200FFFF), RoundedCornerShape(8.dp))

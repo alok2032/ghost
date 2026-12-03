@@ -26,6 +26,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -215,12 +216,18 @@ fun FreeAiPoolCard(
     hasExternalConsent: Boolean = AyraPreferences.hasExternalAiConsent(context),
     isLocalOnly: Boolean = AyraPreferences.isLocalOnlyAiModeEnabled(context),
     editsLocked: Boolean = false,
+    externalRefreshTick: Int = 0,
     onChanged: () -> Unit = {}
 ) {
     var freePoolEnabled by remember { mutableStateOf(AyraPreferences.isFreeAiPoolEnabled(context)) }
     var pollinationsKeyInput by remember { mutableStateOf(AyraPreferences.getPollinationsKey(context)) }
     var isKeyVisible by remember { mutableStateOf(false) }
     var keySavedMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(externalRefreshTick, hasExternalConsent, isLocalOnly) {
+        freePoolEnabled = AyraPreferences.isFreeAiPoolEnabled(context)
+        pollinationsKeyInput = AyraPreferences.getPollinationsKey(context)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),

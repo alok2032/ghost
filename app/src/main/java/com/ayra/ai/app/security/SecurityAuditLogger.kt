@@ -59,12 +59,18 @@ object SecurityAuditLogger {
 
     private val secretPatterns = listOf(
         Regex("AIza[0-9A-Za-z\\-_]{20,}"),
-        Regex("sk-[A-Za-z0-9\\-_]{16,}"),
+        Regex("(?:sk|pk)[-_][A-Za-z0-9\\-_]{16,}"),
+        Regex("nvapi-[A-Za-z0-9\\-_]{16,}"),
+        Regex("pplx-[A-Za-z0-9\\-_]{16,}"),
+        Regex("xai-[A-Za-z0-9\\-_]{16,}"),
+        Regex("csk-[A-Za-z0-9\\-_]{16,}"),
         Regex("gsk_[A-Za-z0-9\\-_]{16,}"),
-        Regex("ghp_[A-Za-z0-9]{16,}"),
+        Regex("gh[pousr]_[A-Za-z0-9_]{16,}"),
         Regex("hf_[A-Za-z0-9]{16,}"),
         Regex("tvly-[A-Za-z0-9\\-_]{12,}"),
         Regex("Bearer\\s+[A-Za-z0-9._\\-]{10,}", RegexOption.IGNORE_CASE),
+        Regex("[?&](?:api_?key|key|token)=[^&\\s]+", RegexOption.IGNORE_CASE),
+        Regex("(?:x-goog-api-key|x-api-key|authorization|api_?key|passphrase|password|secret|token)\\s*[:=]\\s*[\"']?[^\\s\"',}]+[\"']?", RegexOption.IGNORE_CASE),
         Regex("-----BEGIN [A-Z ]+-----[\\s\\S]*?-----END [A-Z ]+-----")
     )
 

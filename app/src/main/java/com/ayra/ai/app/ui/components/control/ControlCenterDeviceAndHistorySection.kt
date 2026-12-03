@@ -586,6 +586,7 @@ internal fun ControlCenterPromptHistorySection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(GlassSurfaceDark)
                         .border(0.8.dp, Color(0x1F00FFFF), RoundedCornerShape(10.dp))
@@ -667,6 +668,7 @@ internal fun QuickControlCard(
 ) {
     Box(
         modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (isActive) activeColor.copy(alpha = 0.2f) else GlassSurfaceDark)
             .border(1.dp, if (isActive) activeColor else Color(0x2200FFFF), RoundedCornerShape(14.dp))

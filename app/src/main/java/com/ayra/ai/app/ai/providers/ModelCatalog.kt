@@ -70,13 +70,13 @@ object ModelCatalog {
     const val GEMINI_PRO_MODEL = "gemini-3.1-pro-preview"
     const val GEMINI_GEMMA4_MODEL = "gemma-4-31b-it"
     const val GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image"
-    const val GEMINI_PRO_IMAGE_MODEL = "gemini-3-pro-image"
     const val GEMINI_FLASH_LITE_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
     const val GEMINI_LIVE_MODEL = "gemini-3.1-flash-live-preview"
 
     const val OPENAI_DEFAULT_MODEL = "gpt-6.2-sol"
     const val OPENAI_REASONING_MODEL = "gpt-6.2-astra"
     const val OPENAI_MINI_MODEL = "gpt-6-luna"
+    const val OPENAI_WHISPER_MODEL = "whisper-1"
 
     const val ANTHROPIC_SONNET_MODEL = "claude-sonnet-5-5"
     const val ANTHROPIC_OPUS_MODEL = "claude-opus-5-5"
@@ -101,7 +101,6 @@ object ModelCatalog {
     const val NVIDIA_MUSE_MODEL = "meta/muse-glimmer-30b"
     const val NVIDIA_GEMMA_MODEL = "google/gemma-4-31b-it"
 
-    const val GROQ_LLAMA_MODEL = "llama-3.1-8b-instant"
     const val GROQ_QWEN_MODEL = "qwen/qwen3.8-27b"
     const val GROQ_GPT_OSS_MODEL = "openai/gpt-oss-120b"
     const val GROQ_WHISPER_MODEL = "whisper-large-v3-turbo"
@@ -191,17 +190,6 @@ object ModelCatalog {
             notes = "Blaze plan native image generation & editing"
         ),
         ModelCatalogEntry(
-            id = GEMINI_PRO_IMAGE_MODEL,
-            provider = AiProviderType.GEMINI,
-            displayName = "Gemini 3 Pro Image",
-            capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
-            contextTokens = 128_000,
-            costTier = ModelCostTier.HIGH,
-            verificationStatus = ModelVerificationStatus.CONFIGURED,
-            isDefaultCandidate = false,
-            fallbackModelId = GEMINI_FLASH_LITE_IMAGE_MODEL
-        ),
-        ModelCatalogEntry(
             id = GEMINI_FLASH_LITE_IMAGE_MODEL,
             provider = AiProviderType.GEMINI,
             displayName = "Gemini 3.1 Flash-Lite Image",
@@ -229,16 +217,6 @@ object ModelCatalog {
             displayName = "Groq GPT-OSS 120B",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 131_072,
-            costTier = ModelCostTier.FREE_TIER,
-            verificationStatus = ModelVerificationStatus.CONFIGURED,
-            fallbackModelId = GROQ_LLAMA_MODEL
-        ),
-        ModelCatalogEntry(
-            id = GROQ_LLAMA_MODEL,
-            provider = AiProviderType.GROQ,
-            displayName = "Groq Llama 3.1 8B Instant",
-            capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE),
-            contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             fallbackModelId = GROQ_QWEN_MODEL

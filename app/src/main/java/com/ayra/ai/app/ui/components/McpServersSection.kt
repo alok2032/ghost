@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -144,7 +145,7 @@ fun McpServersSection(
                     )
                 },
                 enabled = urlInput.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().testTag("mcp_add_button")
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("mcp_add_button")
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -228,7 +229,7 @@ fun McpServersSection(
                             }
                         },
                         enabled = probingId == null,
-                        modifier = Modifier.fillMaxWidth().testTag("mcp_discover_${srv.id}")
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("mcp_discover_${srv.id}")
                     ) {
                         if (probingId == srv.id) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)

@@ -26,3 +26,5 @@
 ^deepseek-reasoner$
 ^deepseek-chat$
 ^qwen/qwen3-32b$
+^gemini-3-pro-image$
+^llama-3\.1-8b-instant$

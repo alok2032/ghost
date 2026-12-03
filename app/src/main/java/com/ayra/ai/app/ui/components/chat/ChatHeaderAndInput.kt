@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -139,7 +140,7 @@ internal fun GlassHeaderBar(
 
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -166,7 +167,9 @@ internal fun GlassHeaderBar(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .clickable { onLogoClick() }
+                .heightIn(min = 48.dp)
+                .clickable { onLogoClick() },
+            verticalArrangement = Arrangement.Center
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -668,11 +671,13 @@ internal fun AssistantGeneratingIndicator(
                 citations.take(6).forEach { cite ->
                     Box(
                         modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF0F172A))
                             .border(0.8.dp, NeonPurple.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                             .clickable { runCatching { uriHandler.openUri(cite.url) } }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = cite.domain.ifBlank { cite.title.take(24) },

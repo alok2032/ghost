@@ -15,12 +15,15 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
+import com.ayra.ai.app.ai.providers.AiProviderType
 import com.ayra.ai.app.automation.ScheduledTaskReceiver
 import com.ayra.ai.app.cloud.GoogleAuthManager
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.ChatRepository
+import com.ayra.ai.app.security.SecureAiGatewayClient
 import com.ayra.ai.app.security.SecureKeyStore
+import com.ayra.ai.app.security.SecurityAuditLogger
 import com.ayra.ai.app.security.VaultDatabaseKeyManager
 import com.ayra.ai.app.ui.components.isSyntacticallySafeVideoUrl
 import com.ayra.ai.app.ui.components.sanitizeLocalVideoFile
@@ -244,5 +247,37 @@ class AuditPolishRegressionTest {
             assertTrue("Missing BN string for $resId", bnVal.isNotBlank())
             assertFalse("Expected distinct BN translation for $resId", enVal == bnVal)
         }
+    }
+
+    @Test
+    fun securityAuditLoggerRedactsAllProviderKeyFormatsAndHeaders() {
+        val rawSecrets = listOf(
+            "nvapi-testSecretToken1234567890",
+            "pplx-testSecretToken1234567890",
+            "xai-testSecretToken1234567890",
+            "csk-testSecretToken1234567890",
+            "sk_live_testSecretToken123456",
+            "pk_live_testSecretToken123456",
+            "https://api.example.com/v1?key=AIzaSySecretQueryParam1234567890",
+            "x-goog-api-key: my-super-secret-header-token"
+        )
+        rawSecrets.forEach { sample ->
+            val redacted = SecurityAuditLogger.redactSensitiveText(sample)
+            assertTrue(
+                "Expected [REDACTED_SECRET] for sample, got: $redacted",
+                redacted.contains("[REDACTED_SECRET]")
+            )
+            assertFalse("Secret leaked unredacted: $redacted", redacted.contains("Secret"))
+            assertFalse("Header secret leaked unredacted: $redacted", redacted.contains("my-super-secret-header-token"))
+        }
+    }
+
+    @Test
+    fun gatewayClientMapsNvidiaNimAndSupportedSlugsCleanly() {
+        assertEquals("nvidia", SecureAiGatewayClient.mapProviderToGatewaySlug(AiProviderType.NVIDIA_NIM))
+        assertEquals("gemini", SecureAiGatewayClient.mapProviderToGatewaySlug(AiProviderType.GEMINI))
+        assertEquals("openrouter", SecureAiGatewayClient.mapProviderToGatewaySlug(AiProviderType.OPENROUTER))
+        assertEquals("groq", SecureAiGatewayClient.mapProviderToGatewaySlug(AiProviderType.GROQ))
+        assertEquals("gemini", SecureAiGatewayClient.mapProviderToGatewaySlug(null))
     }
 }

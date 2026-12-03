@@ -198,7 +198,7 @@ class AyraAutomationAndAiStressTest {
         assertTrue(proTier.displayName.contains("Gemini 3.1 Pro"))
 
         val deepseekTier = com.ayra.ai.app.ai.AiModelTier.OPENROUTER_DEEPSEEK
-        assertTrue(deepseekTier.displayName.contains("DeepSeek-R1"))
+        assertTrue(deepseekTier.displayName.contains("DeepSeek V4 Pro"))
 
         val llamaTier = com.ayra.ai.app.ai.AiModelTier.OPENROUTER_LLAMA
         assertTrue(llamaTier.displayName.contains("Llama 3.3"))

@@ -308,7 +308,7 @@ class SecurityAndModelUpgradeRegressionTest {
             prompt = "Hello",
             systemPrompt = "Concise",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         )
         assertTrue(
             "Expected visible failover notice, got: ${resp.text}",
@@ -317,7 +317,7 @@ class SecurityAndModelUpgradeRegressionTest {
         assertTrue(resp.text.contains("Answer from Groq Qwen3 32B"))
         assertEquals(
             ModelVerificationStatus.RETIRED,
-            ModelCatalog.findEntry(AiProviderType.GROQ, ExternalAiProviders.GROQ_LLAMA_MODEL)?.verificationStatus
+            ModelCatalog.findEntry(AiProviderType.GROQ, ExternalAiProviders.GROQ_GPT_OSS_MODEL)?.verificationStatus
         )
 
         // Retired GitHub Models cannot be active without an explicit override

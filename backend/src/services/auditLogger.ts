@@ -1,12 +1,17 @@
 const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]"],
   [/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_GOOGLE_KEY]"],
-  [/sk-(?:or-v1-|proj-)?[A-Za-z0-9\-_]{16,}/g, "[REDACTED_SK_KEY]"],
+  [/(?:sk|pk)[-_](?:or-v1-|proj-|ant-)?[A-Za-z0-9\-_]{16,}/g, "[REDACTED_SK_KEY]"],
   [/nvapi-[A-Za-z0-9\-_]{16,}/g, "[REDACTED_NVAPI_KEY]"],
-  [/gsk_[A-Za-z0-9]{16,}/g, "[REDACTED_GROQ_KEY]"],
+  [/pplx-[A-Za-z0-9\-_]{16,}/g, "[REDACTED_PPLX_KEY]"],
+  [/xai-[A-Za-z0-9\-_]{16,}/g, "[REDACTED_XAI_KEY]"],
+  [/csk-[A-Za-z0-9\-_]{16,}/g, "[REDACTED_CEREBRAS_KEY]"],
+  [/gsk_[A-Za-z0-9\-_]{16,}/g, "[REDACTED_GROQ_KEY]"],
   [/gh[pousr]_[A-Za-z0-9_]{16,}/g, "[REDACTED_GH_TOKEN]"],
   [/hf_[A-Za-z0-9]{16,}/g, "[REDACTED_HF_TOKEN]"],
-  [/(passphrase|password|secret|token|authorization)\s*[:=]\s*["']?[^\s"',}]+["']?/gi, "$1=[REDACTED]"],
+  [/tvly-[A-Za-z0-9\-_]{12,}/g, "[REDACTED_TAVILY_KEY]"],
+  [/-----BEGIN [A-Z ]+-----[\s\S]*?-----END [A-Z ]+-----/g, "[REDACTED_PRIVATE_KEY]"],
+  [/(x-goog-api-key|x-api-key|api_?key|passphrase|password|secret|token|authorization)\s*[:=]\s*["']?[^\s"',}]+["']?/gi, "$1=[REDACTED]"],
 ];
 
 export function redactSensitiveText(input: string): string {

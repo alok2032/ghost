@@ -105,7 +105,7 @@ object AiMediaPromptSynthesizer {
                 }
             }
 
-            // Fast OpenAI-compatible expansion fallback (NVIDIA NIM, Groq, Cerebras, OpenRouter, GitHub Models)
+            // Fast OpenAI-compatible expansion fallback (NVIDIA NIM, Groq, Cerebras, OpenRouter)
             val expandedFast = expandViaFastOpenAiProviders(cleanSubject, context, type)
             if (expandedFast.isNotBlank()) {
                 return cacheAndReturn(expandedFast)
@@ -278,7 +278,7 @@ object AiMediaPromptSynthesizer {
         }
         val groqKey = com.ayra.ai.app.data.AyraPreferences.getGroqKey(context)
         if (groqKey.isNotBlank()) {
-            candidates.add(Triple("${com.ayra.ai.app.ai.providers.AiProviderType.GROQ.defaultBaseUrl}chat/completions", groqKey, ExternalAiProviders.GROQ_LLAMA_MODEL))
+            candidates.add(Triple("${com.ayra.ai.app.ai.providers.AiProviderType.GROQ.defaultBaseUrl}chat/completions", groqKey, ExternalAiProviders.GROQ_QWEN_MODEL))
         }
         val cerebrasKey = com.ayra.ai.app.data.AyraPreferences.getCerebrasKey(context)
         if (cerebrasKey.isNotBlank()) {

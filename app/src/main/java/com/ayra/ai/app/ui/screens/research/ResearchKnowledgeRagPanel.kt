@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -167,7 +168,7 @@ fun KnowledgeRagPanel(context: Context) {
                     )
                 },
                 enabled = !isWorking,
-                modifier = Modifier.testTag("rag_upload_doc_button")
+                modifier = Modifier.heightIn(min = 48.dp).testTag("rag_upload_doc_button")
             ) {
                 Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -228,7 +229,7 @@ fun KnowledgeRagPanel(context: Context) {
                     }
                 },
                 enabled = searchQuery.isNotBlank() && !isWorking,
-                modifier = Modifier.fillMaxWidth().testTag("rag_search_button")
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("rag_search_button")
             ) {
                 Text(if (isWorking) "Searching..." else "Retrieve Citations & Answer")
             }
@@ -241,17 +242,23 @@ fun KnowledgeRagPanel(context: Context) {
                         Text("To synthesize an AI answer, matching excerpts from your indexed documents are sent to your configured AI provider. You can also run Local Search Only without any cloud upload.")
                     },
                     confirmButton = {
-                        Button(onClick = {
-                            AyraPreferences.setRagExternalSendConsent(context, true)
-                            showExternalConsentDialog = false
-                            executeRagQuery(allowCloudSynthesis = true)
-                        }) { Text("Allow AI Synthesis") }
+                        Button(
+                            onClick = {
+                                AyraPreferences.setRagExternalSendConsent(context, true)
+                                showExternalConsentDialog = false
+                                executeRagQuery(allowCloudSynthesis = true)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Allow AI Synthesis") }
                     },
                     dismissButton = {
-                        TextButton(onClick = {
-                            showExternalConsentDialog = false
-                            executeRagQuery(allowCloudSynthesis = false)
-                        }) { Text("Local Search Only") }
+                        TextButton(
+                            onClick = {
+                                showExternalConsentDialog = false
+                                executeRagQuery(allowCloudSynthesis = false)
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Local Search Only") }
                     }
                 )
             }

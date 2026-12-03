@@ -299,7 +299,7 @@ object CyberTerminalEngine {
         • hash <sha256|md5> <txt>  : Compute genuine cryptographic message digests
         • base64 <encode|decode>   : Encode or decode Base64 strings
         • owasp [top10|sqli|xss]   : Review OWASP security vulnerabilities & fixes
-        • vpn / shield             : Inspect active WireGuard profile status
+        • vpn / shield             : Inspect Privacy Shield status (decommissioned)
         • ps / top / df / free     : Live JVM/Android sandbox process & memory metrics
         • nmap <target>            : [Educational Reference Only — Active Scanning Disabled]
         • labs                     : Certified ethical platforms (HTB, THM, OverTheWire)
@@ -369,17 +369,54 @@ object CyberTerminalEngine {
         return if (target.deleteRecursively()) "Removed ${args[0]}" else "Error: Failed to delete '${args[0]}'."
     }
 
+    private fun isLoopbackTargetHost(host: String): Boolean {
+        val normalized = host.trim().lowercase(Locale.ROOT).removePrefix("[").removeSuffix("]").trimEnd('.')
+        return normalized in LOOPBACK_HOSTS
+    }
+
+    private fun isBlockedNonLoopbackProbeTarget(target: String, resolved: InetAddress? = null): Boolean {
+        if (!isLoopbackTargetHost(target) && NetworkSecurityHelper.isForbiddenInternalHostLiteral(target)) {
+            return true
+        }
+        if (resolved != null && NetworkSecurityHelper.isPrivateOrSpecialAddress(resolved) && !resolved.isLoopbackAddress) {
+            return true
+        }
+        return false
+    }
+
+    private fun executeHttpCall(
+        isDefaultClient: Boolean,
+        client: OkHttpClient,
+        request: Request,
+        urlStr: String
+    ): okhttp3.Response {
+        return if (isDefaultClient && urlStr.startsWith("https://", ignoreCase = true)) {
+            NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(
+                client = client,
+                initialRequest = request
+            )
+        } else {
+            client.newCall(request).execute()
+        }
+    }
+
     private fun handleRealPing(args: List<String>): String {
         if (args.isEmpty()) return "Error: Target host required. Usage: ping <hostname|ip>"
         val rawTarget = args[0].replace(Regex("^https?://"), "").substringBefore("/").substringBefore(":")
         val target = rawTarget.trim()
         if (target.isBlank()) return "Error: Invalid host."
+        if (isBlockedNonLoopbackProbeTarget(target)) {
+            return "Error: Blocked private/internal/metadata probe target '$target' (SSRF defense)."
+        }
 
         return try {
             val startResolve = System.currentTimeMillis()
             val address = InetAddress.getByName(target)
             val resolveMs = System.currentTimeMillis() - startResolve
             val ip = address.hostAddress ?: target
+            if (isBlockedNonLoopbackProbeTarget(target, address)) {
+                return "Error: Blocked private/internal/metadata probe target '$ip' (SSRF defense)."
+            }
 
             val times = mutableListOf<Long>()
             var reached = 0
@@ -451,7 +488,8 @@ object CyberTerminalEngine {
         if (!urlStr.startsWith("http://", ignoreCase = true) && !urlStr.startsWith("https://", ignoreCase = true)) {
             urlStr = "https://$urlStr"
         }
-        if (client === defaultHttpClient) {
+        val isDefaultClient = client === defaultHttpClient
+        if (isDefaultClient) {
             val check = NetworkSecurityHelper.validatePublicHttpsUrl(urlStr)
             if (!check.allowed) {
                 return "Error: ${check.reason ?: "Blocked unsafe URL (SSRF defense)."}"
@@ -465,7 +503,7 @@ object CyberTerminalEngine {
                 .head()
                 .build()
 
-            client.newCall(req).execute().use { resp ->
+            executeHttpCall(isDefaultClient, client, req, urlStr).use { resp ->
                 val headers = resp.headers
                 val headerLines = StringBuilder()
                 for (i in 0 until headers.size) {
@@ -500,7 +538,8 @@ object CyberTerminalEngine {
         if (!targetUrl.startsWith("http://", ignoreCase = true) && !targetUrl.startsWith("https://", ignoreCase = true)) {
             targetUrl = "https://$targetUrl"
         }
-        if (client === defaultHttpClient) {
+        val isDefaultClient = client === defaultHttpClient
+        if (isDefaultClient) {
             val check = NetworkSecurityHelper.validatePublicHttpsUrl(targetUrl)
             if (!check.allowed) {
                 return "Error: ${check.reason ?: "Blocked unsafe URL (SSRF defense)."}"
@@ -513,7 +552,7 @@ object CyberTerminalEngine {
                 .header("User-Agent", "AyraAi-HTTP-Client/3.1")
                 .build()
 
-            client.newCall(req).execute().use { resp ->
+            executeHttpCall(isDefaultClient, client, req, targetUrl).use { resp ->
                 """
                 HTTP/${resp.protocol} ${resp.code} ${resp.message}
                 server: ${resp.header("server", "unknown")}
@@ -582,7 +621,8 @@ object CyberTerminalEngine {
         }
 
         val endpoint = cveApiBaseUrl.trimEnd('/') + "/" + cveId
-        if (client === defaultHttpClient) {
+        val isDefaultClient = client === defaultHttpClient
+        if (isDefaultClient) {
             val check = NetworkSecurityHelper.validatePublicHttpsUrl(endpoint)
             if (!check.allowed) {
                 return "Error: ${check.reason ?: "Blocked unsafe CVE endpoint."}"
@@ -594,7 +634,7 @@ object CyberTerminalEngine {
                 .header("Accept", "application/json")
                 .header("User-Agent", "AyraAi-CVE-Lookup/1.0")
                 .build()
-            client.newCall(req).execute().use { resp ->
+            executeHttpCall(isDefaultClient, client, req, endpoint).use { resp ->
                 val body = resp.readBounded()
                 if (!resp.isSuccessful || body.isBlank() || body == "null") {
                     return "[$cveId] Live CVE API returned HTTP ${resp.code} (not found or unavailable).\nReference: https://nvd.nist.gov/vuln/detail/$cveId"
@@ -705,12 +745,19 @@ object CyberTerminalEngine {
     }
 
     private fun handleTraceroute(args: List<String>): String {
-        val target = if (args.isNotEmpty()) args[0].replace(Regex("^https?://"), "").substringBefore("/").trim() else "1.1.1.1"
+        val target = if (args.isNotEmpty()) args[0].replace(Regex("^https?://"), "").substringBefore("/").substringBefore(":").trim() else "1.1.1.1"
+        if (target.isBlank()) return "Error: Invalid traceroute target."
+        if (isBlockedNonLoopbackProbeTarget(target)) {
+            return "Error: Blocked private/internal/metadata probe target '$target' (SSRF defense)."
+        }
         return try {
             val startDns = System.currentTimeMillis()
             val address = InetAddress.getByName(target)
             val dnsMs = System.currentTimeMillis() - startDns
             val ip = address.hostAddress ?: target
+            if (isBlockedNonLoopbackProbeTarget(target, address)) {
+                return "Error: Blocked private/internal/metadata probe target '$ip' (SSRF defense)."
+            }
 
             val rttSamples = mutableListOf<String>()
             for (port in listOf(443, 80)) {
@@ -740,7 +787,8 @@ object CyberTerminalEngine {
     private fun handleWhois(args: List<String>, client: OkHttpClient): String {
         val domain = if (args.isNotEmpty()) args[0].lowercase(Locale.ROOT).replace(Regex("^https?://"), "").substringBefore("/").trim() else "example.com"
         val rdapUrl = "https://rdap.org/domain/$domain"
-        if (client === defaultHttpClient) {
+        val isDefaultClient = client === defaultHttpClient
+        if (isDefaultClient) {
             val check = NetworkSecurityHelper.validatePublicHttpsUrl(rdapUrl)
             if (!check.allowed) {
                 return "Error: ${check.reason ?: "Blocked invalid RDAP lookup target."}"
@@ -755,7 +803,7 @@ object CyberTerminalEngine {
                 .url(rdapUrl)
                 .header("Accept", "application/rdap+json")
                 .build()
-            quickClient.newCall(rdapReq).execute().use { resp ->
+            executeHttpCall(isDefaultClient, quickClient, rdapReq, rdapUrl).use { resp ->
                 if (resp.isSuccessful) {
                     val body = resp.readBounded()
                     val json = JSONObject(body)
@@ -895,14 +943,7 @@ object CyberTerminalEngine {
             sb.append("NetworkInterface query error: ${it.message}\n")
         }
 
-        val status = AyraVpnPrivacyController.vpnStatus.value
-        val wgState = if (status.isConnected) "ACTIVE" else "CONFIGURED/IDLE"
-        sb.append("\nWireGuard Profile Status: $wgState")
-        if (status.isConfigured) {
-            sb.append(" | client=${status.config.clientAddress} | endpoint=${status.config.endpoint} | mtu=${status.config.mtu}")
-        } else {
-            sb.append(" | No WireGuard profile saved")
-        }
+        sb.append("\nPrivacy Shield Status: Disconnected (VPN service decommissioned)")
         return sb.toString().trim()
     }
 

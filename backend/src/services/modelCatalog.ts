@@ -100,7 +100,7 @@ export function buildCuratedModelCatalog(
       contextTokens: 128_000,
       costTier: "MEDIUM",
       isDefault: true,
-      fallbackModelId: "gemini-3-pro-image",
+      fallbackModelId: "gemini-3.1-flash-lite-image",
     },
     {
       id: "qwen/qwen3.8-27b",

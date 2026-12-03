@@ -252,13 +252,17 @@ fun ChatSessionsSheet(
                     onClick = {
                         onRenameSession(targetToRename.id, renameText)
                         renamingSession = null
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Save", color = NeonCyan, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { renamingSession = null }) {
+                TextButton(
+                    onClick = { renamingSession = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel", color = TextSecondary)
                 }
             }
@@ -282,6 +286,7 @@ private fun SessionRowCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
                 if (isActive) NeonCyan.copy(alpha = 0.14f) else GlassSurfaceDark

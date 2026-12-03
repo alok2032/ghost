@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -143,7 +145,7 @@ fun SongPlayerCard(
                             }
                         }
                     },
-                    modifier = Modifier.testTag("song_play_pause_button")
+                    modifier = Modifier.size(48.dp).testTag("song_play_pause_button")
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -237,8 +239,9 @@ fun SongPlayerCard(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable { expandedLyrics = !expandedLyrics }
-                        .padding(vertical = 10.dp)
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
                         .testTag("song_toggle_lyrics_button")
                 )
             } else {
@@ -278,7 +281,7 @@ fun SongPlayerCard(
                         }
                     }
                 },
-                modifier = Modifier.testTag("song_export_wav_button")
+                modifier = Modifier.heightIn(min = 48.dp).testTag("song_export_wav_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.Download,

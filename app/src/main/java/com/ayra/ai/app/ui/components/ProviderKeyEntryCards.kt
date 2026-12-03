@@ -235,7 +235,8 @@ fun SingleProviderKeyCard(
                         AndroidHardeningHelper.readPlainTextFromClipboard(context)?.let {
                             if (it.isNotBlank()) keyInput = it.trim()
                         }
-                    }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Paste", style = MaterialTheme.typography.labelMedium)
                 }
@@ -244,7 +245,7 @@ fun SingleProviderKeyCard(
                     TextButton(
                         enabled = !editsLocked,
                         onClick = { showClearConfirm = true },
-                        modifier = Modifier.testTag("provider_key_clear_${provider.id}")
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("provider_key_clear_${provider.id}")
                     ) {
                         Text("Clear", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     }

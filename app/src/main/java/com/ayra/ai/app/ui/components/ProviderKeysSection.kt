@@ -172,6 +172,7 @@ fun ProviderKeysSection(
                 hasExternalConsent = hasExternalConsent,
                 isLocalOnly = isLocalOnly,
                 editsLocked = editsLocked,
+                externalRefreshTick = externalRefreshTick,
                 onChanged = notifyActivationChanged
             )
 

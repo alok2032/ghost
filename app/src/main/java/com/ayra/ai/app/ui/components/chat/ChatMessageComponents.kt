@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -275,11 +276,12 @@ internal fun GlassMessageBubble(
                         }
                         Row(
                             modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color(0xFF0B132B).copy(alpha = 0.85f))
                                 .border(1.dp, Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), NeonPurple.copy(alpha = 0.5f))), RoundedCornerShape(10.dp))
                                 .clickable { onEdit(message.content) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("edit_question_button"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -324,6 +326,7 @@ internal fun GlassMessageBubble(
                         if (isErrorBubble) {
                             Row(
                                 modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(Color(0xFF1E293B))
                                     .border(1.dp, NeonRose.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
@@ -337,7 +340,7 @@ internal fun GlassMessageBubble(
                                         )
                                         Toast.makeText(context, "Diagnostic copied! 📋", Toast.LENGTH_SHORT).show()
                                     }
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                                     .testTag("copy_diagnostic_button"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -504,10 +507,11 @@ fun MarkdownCodeContentView(
                             }
                             Row(
                                 modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(Color(0xFF1E293B))
                                     .clickable { onCopyCode(rawCode) }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {

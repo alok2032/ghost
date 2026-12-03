@@ -146,9 +146,13 @@ object McpClientManager {
     fun validateEndpoint(context: Context, rawUrl: String): Pair<UrlValidationResult, Boolean> {
         val trimmed = rawUrl.trim()
         val uri = runCatching { URI(trimmed) }.getOrNull()
-        val host = uri?.host?.lowercase(Locale.ROOT)?.trimEnd('.').orEmpty()
-        val isLocal = host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" ||
-            host.startsWith("192.168.") || host.startsWith("10.") || host.endsWith(".local")
+        val cleanHost = uri?.host
+            ?.lowercase(Locale.ROOT)
+            ?.removePrefix("[")
+            ?.removeSuffix("]")
+            ?.trimEnd('.')
+            .orEmpty()
+        val isLocal = cleanHost.isNotEmpty() && NetworkSecurityHelper.isForbiddenInternalHostLiteral(cleanHost)
         return if (isLocal) {
             NetworkSecurityHelper.validateLocalAiEndpointUrl(context, trimmed) to true
         } else {
@@ -251,7 +255,13 @@ object McpClientManager {
         }
 
         runCatching {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
+            val req = reqBuilder.build()
+            val response = if (!isLan && server.endpointUrl.startsWith("https://", ignoreCase = true)) {
+                NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(client, req)
+            } else {
+                client.newCall(req).execute()
+            }
+            response.use { resp ->
                 if (!resp.isSuccessful) {
                     val err = "HTTP ${resp.code} ${resp.message}"
                     updateServerStatus(context, serverId, "Error: $err", emptyList())
@@ -332,7 +342,13 @@ object McpClientManager {
         }
 
         runCatching {
-            client.newCall(reqBuilder.build()).execute().use { resp ->
+            val req = reqBuilder.build()
+            val response = if (!isLan && server.endpointUrl.startsWith("https://", ignoreCase = true)) {
+                NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(client, req)
+            } else {
+                client.newCall(req).execute()
+            }
+            response.use { resp ->
                 val latency = System.currentTimeMillis() - started
                 if (!resp.isSuccessful) {
                     AyraDiagnosticsEngine.record("MCP", "tools/call:$toolName", latency, false, "HTTP ${resp.code}")

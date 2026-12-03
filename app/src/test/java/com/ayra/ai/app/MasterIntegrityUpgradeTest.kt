@@ -456,13 +456,13 @@ class MasterIntegrityUpgradeTest {
             prompt = "Hello stream",
             systemPrompt = "Be concise",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         ).toList()
 
         val fullText = chunks.joinToString("")
         assertTrue("Expected failover notice in stream: $fullText", fullText.contains("Model Notice:"))
         assertTrue("Expected streamed fallback tokens: $fullText", fullText.contains("Streamed Qwen OK"))
-        assertTrue(ModelCatalog.isModelTemporarilyUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_LLAMA_MODEL))
+        assertTrue(ModelCatalog.isModelTemporarilyUnavailable(AiProviderType.GROQ, ExternalAiProviders.GROQ_GPT_OSS_MODEL))
         ModelCatalog.clearRuntimeHealth()
     }
 

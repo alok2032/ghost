@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Unified Multi-AI Provider Engine for Ayra AI.
- * Coordinates Gemini, NVIDIA NIM, Groq, Cerebras, SambaNova, HuggingFace, GitHub Models,
+ * Coordinates Gemini, NVIDIA NIM, Groq, Cerebras, SambaNova, HuggingFace,
  * OpenAI, Anthropic Claude, DeepSeek, OpenRouter, xAI, Mistral, Perplexity, Local Ollama,
  * and Pollinations Free AI Pool via modular transport layers.
  */
@@ -112,7 +112,6 @@ class ExternalAiProviders @JvmOverloads constructor(
         const val NVIDIA_MUSE_MODEL = ModelCatalog.NVIDIA_MUSE_MODEL
         const val NVIDIA_GEMMA_MODEL = ModelCatalog.NVIDIA_GEMMA_MODEL
 
-        const val GROQ_LLAMA_MODEL = ModelCatalog.GROQ_LLAMA_MODEL
         const val GROQ_QWEN_MODEL = ModelCatalog.GROQ_QWEN_MODEL
         const val GROQ_GPT_OSS_MODEL = ModelCatalog.GROQ_GPT_OSS_MODEL
         const val GROQ_DEFAULT_MODEL = GROQ_QWEN_MODEL
@@ -278,10 +277,19 @@ class ExternalAiProviders @JvmOverloads constructor(
         ) {
             val ctx = context
             if (ctx != null) {
-                val proxyProvider = preferredProvider ?: AiProviderType.GEMINI
-                val proxyModel = preferredModelId
-                    ?: ModelCatalog.defaultModelFor(proxyProvider)?.id
-                    ?: getDefaultModelForProvider(proxyProvider)
+                val gatewayProvider = when (preferredProvider) {
+                    AiProviderType.GEMINI,
+                    AiProviderType.OPENROUTER,
+                    AiProviderType.NVIDIA_NIM,
+                    AiProviderType.GROQ -> preferredProvider
+                    else -> AiProviderType.GEMINI
+                }
+                val proxyModel = if (preferredProvider == gatewayProvider && !preferredModelId.isNullOrBlank()) {
+                    preferredModelId
+                } else {
+                    ModelCatalog.defaultModelFor(gatewayProvider)?.id
+                        ?: getDefaultModelForProvider(gatewayProvider)
+                }
                 val validatedGatewayUrl = SecureAiGatewayClient.getValidatedBackendGatewayUrl(ctx)
                 val proxyResult = if (validatedGatewayUrl != null) {
                     SecureAiGatewayClient.callAuthenticatedBackendAiProxy(
@@ -289,7 +297,7 @@ class ExternalAiProviders @JvmOverloads constructor(
                         backendBaseUrl = validatedGatewayUrl,
                         prompt = prompt,
                         model = proxyModel,
-                        provider = proxyProvider.id,
+                        provider = SecureAiGatewayClient.mapProviderToGatewaySlug(gatewayProvider),
                         systemPrompt = systemPrompt
                     )
                 } else {
@@ -298,15 +306,15 @@ class ExternalAiProviders @JvmOverloads constructor(
                 val proxyText = proxyResult.getOrNull()?.trim().orEmpty()
                 if (proxyText.isNotBlank()) {
                     val latency = (System.currentTimeMillis() - startTime).coerceAtLeast(1L)
-                    AiUsageTracker.recordCall(ctx, proxyProvider, true, latency)
-                    circuitBreaker.recordSuccess(proxyProvider)
+                    AiUsageTracker.recordCall(ctx, gatewayProvider, true, latency)
+                    circuitBreaker.recordSuccess(gatewayProvider)
                     if (cacheEligible) {
                         circuitBreaker.putCachedResponse(cacheKey, proxyText)
                     }
                     return@withContext ProviderResponse(
                         text = proxyText,
                         modelUsed = "Ayra Gateway Route B ($proxyModel)",
-                        provider = proxyProvider,
+                        provider = gatewayProvider,
                         latencyMs = latency
                     )
                 }
@@ -638,7 +646,7 @@ class ExternalAiProviders @JvmOverloads constructor(
     fun getActiveConfiguredProviders(): List<AiProviderType> =
         listOf(
             AiProviderType.GEMINI, AiProviderType.GROQ, AiProviderType.CEREBRAS,
-            AiProviderType.SAMBANOVA, AiProviderType.NVIDIA_NIM, AiProviderType.GITHUB_MODELS,
+            AiProviderType.SAMBANOVA, AiProviderType.NVIDIA_NIM,
             AiProviderType.HUGGINGFACE, AiProviderType.OPENAI, AiProviderType.ANTHROPIC,
             AiProviderType.DEEPSEEK, AiProviderType.PERPLEXITY, AiProviderType.XAI,
             AiProviderType.MISTRAL, AiProviderType.OPENROUTER, AiProviderType.LOCAL_OLLAMA,

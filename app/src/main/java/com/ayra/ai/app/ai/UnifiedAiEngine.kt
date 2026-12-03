@@ -63,7 +63,7 @@ enum class AiModelTier(
     ),
     DEEPSEEK_HARNESS(
         id = "deepseek_harness",
-        displayName = "DeepSeek-R1 (Harness CoT) 🔬",
+        displayName = "DeepSeek V4 Pro (Harness CoT) 🔬",
         providerName = "deepseek-ai/deepseek-harness",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -72,7 +72,7 @@ enum class AiModelTier(
     ),
     OPENROUTER_DEEPSEEK(
         id = "deepseek_r1",
-        displayName = "DeepSeek-R1 (Chain-of-Thought) 🧠",
+        displayName = "DeepSeek V4 Pro (Chain-of-Thought) 🧠",
         providerName = "DeepSeek / OpenRouter",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -507,8 +507,8 @@ class UnifiedAiEngine @JvmOverloads constructor(
                     if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = modelDisplayName))
                 }
                 if (geminiApiKey.isNotBlank() && canDirectGemini) {
-                    val res = specializedExecutors.queryGeminiPro(effectivePrompt, attachedImageBase64, currentPersona)
-                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.1 Pro Reasoning 🧠"))
+                    val res = specializedExecutors.queryGeminiFlash(effectivePrompt, attachedImageBase64, currentPersona)
+                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.6 Flash Live ⚡"))
                 }
             }
             AiModelTier.OPENROUTER_LLAMA -> {
@@ -589,37 +589,37 @@ class UnifiedAiEngine @JvmOverloads constructor(
         emitResponse(AiResponse(text = honestMessage, modelUsed = "Offline Status"))
     }
 
-    private fun determineOptimalModel(text: String): Pair<AiModelTier, String> {
+    internal fun determineOptimalModel(text: String): Pair<AiModelTier, String> {
         val lower = text.lowercase()
-        val isDeepMathOrCode = lower.contains("code") || lower.contains("coding") || lower.contains("কোড") ||
-            lower.contains("program") || lower.contains("python") || lower.contains("kotlin") ||
-            lower.contains("java") || lower.contains("javascript") || lower.contains("c++") ||
-            lower.contains("html") || lower.contains("css") || lower.contains("bug") ||
-            lower.contains("debug") || lower.contains("algorithm") || lower.contains("অ্যালগরিদম") ||
-            lower.contains("prove") || lower.contains("theorem") || lower.contains("calculus") ||
-            lower.contains("integral") || lower.contains("সমীকরণ") || lower.contains("equation") ||
-            lower.contains("physics") || lower.contains("chemistry") || lower.contains("গণিত") ||
-            lower.contains("বিজ্ঞান") || lower.contains("research") || lower.contains("গবেষণা") ||
-            lower.contains("document") || lower.contains("পিডিএফ") || lower.contains("pdf") ||
-            text.length > 200
+        val deepMathOrCodeEnRegex = Regex(
+            """\b(code|coding|program|programming|python|kotlin|java|javascript|html|css|bug|debug|algorithm|prove|theorem|calculus|integral|equation|physics|chemistry|research|document|pdf)\b"""
+        )
+        val isDeepMathOrCode = deepMathOrCodeEnRegex.containsMatchIn(lower) ||
+            Regex("""(?<![a-z0-9])c\+\+(?![a-z0-9])""").containsMatchIn(lower) ||
+            lower.contains("কোড") || lower.contains("অ্যালগরিদম") ||
+            lower.contains("সমীকরণ") || lower.contains("গণিত") ||
+            lower.contains("বিজ্ঞান") || lower.contains("গবেষণা") ||
+            lower.contains("পিডিএফ")
 
         if (isDeepMathOrCode) return Pair(AiModelTier.GEMINI_PRO, "Gemini 3.1 Pro Reasoning 🧠 (Auto: Code & Science)")
 
-        val isLogicOrPhilosophy = lower.contains("philosophy") || lower.contains("দর্শন") ||
-            lower.contains("riddle") || lower.contains("ধাঁধা") || lower.contains("step by step") ||
-            lower.contains("ধাপে ধাপে") || lower.contains("logic") || lower.contains("যুক্তি") ||
-            lower.contains("debate") || lower.contains("তর্ক") || lower.contains("chain of thought")
+        val logicEnRegex = Regex("""\b(philosophy|riddle|step by step|logic|debate|chain of thought)\b""")
+        val isLogicOrPhilosophy = logicEnRegex.containsMatchIn(lower) ||
+            lower.contains("দর্শন") || lower.contains("ধাঁধা") ||
+            lower.contains("ধাপে ধাপে") || lower.contains("যুক্তি") ||
+            lower.contains("তর্ক")
 
         if (isLogicOrPhilosophy && openRouterApiKey.isNotBlank()) {
             return Pair(AiModelTier.OPENROUTER_DEEPSEEK, "DeepSeek / OpenRouter Qwen 🧠 (Auto: Chain-of-Thought)")
         } else if (isLogicOrPhilosophy) {
-            return Pair(AiModelTier.GEMINI_PRO, "Gemini 3.1 Pro Reasoning 🧠 (Auto: Deep Logic)")
+            return Pair(AiModelTier.GEMINI_FLASH, "Gemini 3.6 Flash Live ⚡ (Auto: Deep Logic)")
         }
 
-        val isCreativeOrTranslation = lower.contains("poem") || lower.contains("কবিতা") ||
-            lower.contains("story") || lower.contains("গল্প") || lower.contains("translate") ||
-            lower.contains("অনুবাদ") || lower.contains("essay") || lower.contains("রচনা") ||
-            lower.contains("creative") || lower.contains("সৃজনশীল")
+        val creativeEnRegex = Regex("""\b(poem|story|translate|essay|creative)\b""")
+        val isCreativeOrTranslation = creativeEnRegex.containsMatchIn(lower) ||
+            lower.contains("কবিতা") || lower.contains("গল্প") ||
+            lower.contains("অনুবাদ") || lower.contains("রচনা") ||
+            lower.contains("সৃজনশীল")
 
         if (isCreativeOrTranslation && openRouterApiKey.isNotBlank()) {
             return Pair(AiModelTier.OPENROUTER_LLAMA, "Llama 3.3 70B 🌐 (Auto: Literature & Translation)")

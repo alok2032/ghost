@@ -18,7 +18,7 @@ import java.nio.charset.StandardCharsets
 
 /**
  * OpenAI-compatible REST, SSE streaming, tool-calling, and /models discovery transport
- * covering NVIDIA NIM, Groq, Cerebras, SambaNova, HuggingFace, GitHub Models,
+ * covering NVIDIA NIM, Groq, Cerebras, SambaNova, HuggingFace,
  * OpenAI, DeepSeek, xAI, Mistral, Perplexity, OpenRouter, and Local Ollama.
  */
 internal object ProviderOpenAiTransport {

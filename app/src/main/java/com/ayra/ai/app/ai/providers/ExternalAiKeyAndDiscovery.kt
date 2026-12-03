@@ -221,7 +221,7 @@ internal object ExternalAiKeyAndDiscovery {
         val candidates = listOf(
             Triple(AiProviderType.GROQ, ModelCatalog.GROQ_WHISPER_MODEL, getProviderKey(AiProviderType.GROQ, context, channelKeyOverrides)),
             Triple(AiProviderType.SAMBANOVA, ModelCatalog.SAMBANOVA_WHISPER_MODEL, getProviderKey(AiProviderType.SAMBANOVA, context, channelKeyOverrides)),
-            Triple(AiProviderType.OPENAI, "whisper-1", getProviderKey(AiProviderType.OPENAI, context, channelKeyOverrides))
+            Triple(AiProviderType.OPENAI, ModelCatalog.OPENAI_WHISPER_MODEL, getProviderKey(AiProviderType.OPENAI, context, channelKeyOverrides))
         ).filter { it.third.isNotBlank() }
 
         for ((provider, model, key) in candidates) {

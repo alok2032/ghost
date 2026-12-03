@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -108,7 +110,7 @@ internal fun ChatAttachmentPreviewBanners(
                     contentScale = ContentScale.Crop
                 )
                 Text("Visual attachment ready", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClearImage) {
+                IconButton(onClick = onClearImage, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Remove", tint = NeonRose)
                 }
             }
@@ -153,11 +155,11 @@ internal fun ChatAttachmentPreviewBanners(
             Text("Remember for future chats (${candidate.category})?", color = NeonPurple, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             Text(candidate.content, color = TextPrimary, fontSize = 12.sp, maxLines = 2)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismissMemoryCandidate, modifier = Modifier.testTag("memory_banner_dismiss")) {
+                TextButton(onClick = onDismissMemoryCandidate, modifier = Modifier.heightIn(min = 48.dp).testTag("memory_banner_dismiss")) {
                     Text("Dismiss", color = TextSecondary, fontSize = 12.sp)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                TextButton(onClick = onConfirmMemoryCandidate, modifier = Modifier.testTag("memory_banner_save")) {
+                TextButton(onClick = onConfirmMemoryCandidate, modifier = Modifier.heightIn(min = 48.dp).testTag("memory_banner_save")) {
                     Text("Save to Memory", color = NeonCyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
@@ -179,11 +181,11 @@ internal fun ChatAttachmentPreviewBanners(
             Text("Exact Alarm Permission Needed for On-Time Reminders", color = NeonRose, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
             Text("Reminders are using approximate timing fallback. Allow 'Alarms & reminders' in system settings for exact delivery.", color = TextPrimary, fontSize = 11.sp)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onDismissExactAlarmBanner, modifier = Modifier.testTag("exact_alarm_banner_dismiss")) {
+                TextButton(onClick = onDismissExactAlarmBanner, modifier = Modifier.heightIn(min = 48.dp).testTag("exact_alarm_banner_dismiss")) {
                     Text("Dismiss", color = TextSecondary, fontSize = 11.5.sp)
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                TextButton(onClick = onOpenExactAlarmSettings, modifier = Modifier.testTag("exact_alarm_settings_button")) {
+                TextButton(onClick = onOpenExactAlarmSettings, modifier = Modifier.heightIn(min = 48.dp).testTag("exact_alarm_settings_button")) {
                     Text("Enable Exact Alarms", color = NeonCyan, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
                 }
             }
@@ -209,7 +211,7 @@ internal fun ChatAttachmentPreviewBanners(
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onAllowContactsFromBanner, modifier = Modifier.testTag("contacts_rationale_allow_button")) {
+            TextButton(onClick = onAllowContactsFromBanner, modifier = Modifier.heightIn(min = 48.dp).testTag("contacts_rationale_allow_button")) {
                 Text("Allow Contacts", color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
@@ -239,15 +241,20 @@ internal fun ChatAttachmentPreviewBanners(
                 modifier = Modifier.weight(1f)
             )
             if (isRecordingAudio) {
-                Text(
-                    text = "Cancel",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { onCancelAudioRecording() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Cancel",
+                        color = TextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
     }
@@ -299,13 +306,13 @@ internal fun ChatPermissionRationaleDialog(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(containerColor = NeonCyan),
-                modifier = Modifier.testTag("permission_rationale_confirm")
+                modifier = Modifier.heightIn(min = 48.dp).testTag("permission_rationale_confirm")
             ) {
                 Text(actionLabel, color = Color.Black, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag("permission_rationale_cancel")) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp).testTag("permission_rationale_cancel")) {
                 Text("Not Now", color = TextSecondary)
             }
         }
@@ -322,12 +329,12 @@ internal fun ChatClearConversationDialog(
         title = { Text("Clear Current Conversation", color = TextPrimary, fontWeight = FontWeight.Bold) },
         text = { Text("Are you sure you want to clear all messages in this conversation? Saved sessions can still be managed in Conversations.", color = TextSecondary) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Clear Chat", color = NeonRose, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("Cancel", color = TextSecondary)
             }
         },
@@ -367,7 +374,7 @@ internal fun ChatKeyOnboardingModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("🔑 Connect Your AI Key", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
                 }
             }

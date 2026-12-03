@@ -108,7 +108,7 @@ class AuditStabilizationRegressionTest {
             httpClient = client,
             baseUrlOverrides = overrides,
             turns = listOf(ChatTurn("user", "Explain")),
-            model = "claude-sonnet-4-6",
+            model = com.ayra.ai.app.ai.providers.ModelCatalog.ANTHROPIC_SONNET_MODEL,
             apiKey = "sk-ant-test"
         )
         assertEquals("Part 1. Final answer.", out)
@@ -155,7 +155,7 @@ class AuditStabilizationRegressionTest {
                     httpClient = client,
                     baseUrlOverrides = overrides,
                     turns = listOf(ChatTurn("user", "Stream test")),
-                    model = "claude-sonnet-4-6",
+                    model = com.ayra.ai.app.ai.providers.ModelCatalog.ANTHROPIC_SONNET_MODEL,
                     apiKey = "sk-ant-test",
                     collector = this
                 )
@@ -228,7 +228,7 @@ class AuditStabilizationRegressionTest {
                 baseUrlOverrides = mapOf(AiProviderType.GROQ to server.url("/groq/").toString()),
                 hasCustomClient = true,
                 turns = listOf(ChatTurn("user", "Hi")),
-                model = ExternalAiProviders.GROQ_LLAMA_MODEL,
+                model = ExternalAiProviders.GROQ_GPT_OSS_MODEL,
                 apiKey = "gsk-test"
             )
         } catch (t: Throwable) {
@@ -450,13 +450,13 @@ class AuditStabilizationRegressionTest {
             prompt = "latest AI news today",
             systemPrompt = "Be concise",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         )
         val second = ext.generateChatResponse(
             prompt = "latest AI news today",
             systemPrompt = "Be concise",
             preferredProvider = AiProviderType.GROQ,
-            preferredModelId = ExternalAiProviders.GROQ_LLAMA_MODEL
+            preferredModelId = ExternalAiProviders.GROQ_GPT_OSS_MODEL
         )
 
         assertEquals("First fresh update", first.text)

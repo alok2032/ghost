@@ -180,11 +180,11 @@ internal class AiSpecializedExecutors(
             } catch (_: Exception) {}
         } else if (geminiApiKey.isNotBlank()) {
             try {
-                val res = queryGeminiPro("$systemPrompt\n\nUser Task:\n$effectivePrompt", imageBase64, currentPersona)
+                val res = queryGeminiFlash("$systemPrompt\n\nUser Task:\n$effectivePrompt", imageBase64, currentPersona)
                 if (res.isNotBlank()) {
                     return AiResponse(
                         text = res,
-                        modelUsed = "${superpower.displayName} (Gemini 3.1 Pro 🔬)"
+                        modelUsed = "${superpower.displayName} (Gemini 3.6 Flash ⚡)"
                     )
                 }
             } catch (e: CancellationException) {
@@ -399,7 +399,10 @@ internal class AiSpecializedExecutors(
         }
 
         return try {
-            httpClient.newCall(reqBuilder.build()).execute().use { response ->
+            com.ayra.ai.app.security.NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(
+                httpClient,
+                reqBuilder.build()
+            ).use { response ->
                 if (response.isSuccessful) {
                     val json = JSONObject(response.readBounded())
                     val candidates = json.optJSONArray("candidates")
@@ -448,11 +451,16 @@ internal class AiSpecializedExecutors(
         val request = Request.Builder()
             .url(url)
             .addHeader("Authorization", "Bearer $openRouterApiKey")
+            .addHeader("HTTP-Referer", "https://ayra.ai")
+            .addHeader("X-Title", "Ayra AI")
             .post(bodyJson.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
         return try {
-            httpClient.newCall(request).execute().use { response ->
+            com.ayra.ai.app.security.NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(
+                httpClient,
+                request
+            ).use { response ->
                 if (response.isSuccessful) {
                     val json = JSONObject(response.readBounded())
                     val choices = json.optJSONArray("choices")

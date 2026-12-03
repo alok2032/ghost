@@ -103,6 +103,7 @@ internal fun ControlCenterModelsAndProvidersSection(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (isSelected) tierColor.copy(alpha = 0.16f) else GlassSurfaceDark)
                     .border(
@@ -225,8 +226,8 @@ internal fun ControlCenterModelsAndProvidersSection(
                     onClick = onToggleKeySection,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E283F)),
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text(
                         text = if (isKeySectionExpanded) "হাইড" else "অপশনাল কী",
@@ -383,6 +384,7 @@ internal fun ControlCenterPersonaSection(
         Box(
             modifier = Modifier
                 .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isNeutral) NeonCyan.copy(alpha = 0.22f) else GlassSurfaceDark)
                 .border(1.2.dp, if (isNeutral) NeonCyan else Color(0x3300FFFF), RoundedCornerShape(14.dp))
@@ -411,6 +413,7 @@ internal fun ControlCenterPersonaSection(
         Box(
             modifier = Modifier
                 .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isGf) NeonRose.copy(alpha = 0.22f) else GlassSurfaceDark)
                 .border(1.2.dp, if (isGf) NeonRose else Color(0x33FF007F), RoundedCornerShape(14.dp))
@@ -459,13 +462,16 @@ internal fun ControlCenterPersonaSection(
                         onPersonaChange("GF_COMPANION")
                         onQuickFeedback("💖 Companion Mode (18+) সক্রিয় করা হলো!")
                     },
-                    modifier = Modifier.testTag("confirm_18_plus_companion_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_18_plus_companion_button")
                 ) {
                     Text("Confirm 18+ & Enable")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { onShowAgeGateChange(false) }) {
+                TextButton(
+                    onClick = { onShowAgeGateChange(false) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Keep Neutral AI", color = TextSecondary)
                 }
             },
@@ -551,7 +557,7 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(currentSentiment.glowColorHex).copy(alpha = 0.25f)),
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = Color(currentSentiment.glowColorHex), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -571,6 +577,7 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(NeonCyan.copy(alpha = 0.2f))
                 .clickable {
@@ -595,6 +602,7 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (isSelected) chipColor.copy(alpha = 0.22f) else GlassSurfaceDark)
                             .border(1.dp, if (isSelected) chipColor else Color(0x2200FFFF), RoundedCornerShape(10.dp))
@@ -688,13 +696,16 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
                         onWakeWordToggle(true)
                         onQuickFeedback("Voice Trigger Enabled 🎙️")
                     },
-                    modifier = Modifier.testTag("confirm_wake_word_button")
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("confirm_wake_word_button")
                 ) {
                     Text("Confirm & Enable")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showWakeWordConsentDialog = false }) {
+                TextButton(
+                    onClick = { showWakeWordConsentDialog = false },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Cancel", color = TextSecondary)
                 }
             },
@@ -716,6 +727,7 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) NeonCyan.copy(alpha = 0.25f) else Color(0xFF131B2E))
                     .border(1.dp, if (isSelected) NeonCyan else Color(0x2200FFFF), RoundedCornerShape(10.dp))
@@ -758,7 +770,7 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .defaultMinSize(minHeight = 44.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) NeonCyan.copy(alpha = 0.25f) else Color(0xFF131B2E))
                     .border(1.dp, if (isSelected) NeonCyan else Color(0x2200FFFF), RoundedCornerShape(10.dp))
