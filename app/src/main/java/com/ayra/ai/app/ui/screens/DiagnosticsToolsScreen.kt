@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -74,6 +75,7 @@ import com.ayra.ai.app.data.StorageHelper.WorkspaceArtifact
 import com.ayra.ai.app.ui.components.AyraDiagnosticsSection
 import com.ayra.ai.app.ui.components.CyberTerminalCard
 import com.ayra.ai.app.ui.components.GitHubPluginHubSection
+import com.ayra.ai.app.ui.components.InAppPdfPreviewDialog
 import com.ayra.ai.app.ui.components.McpServersSection
 import com.ayra.ai.app.ui.components.ProviderKeysSection
 import kotlinx.coroutines.Dispatchers
@@ -100,11 +102,16 @@ fun DiagnosticsToolsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
     var activeTab by remember {
-        mutableStateOf(if (openFilesNonce > 0) ToolsSubTab.WORKSPACE else ToolsSubTab.SECURITY)
+        mutableStateOf(if (openFilesNonce > 0 || !advancedSecurityUi) ToolsSubTab.WORKSPACE else ToolsSubTab.SECURITY)
     }
-    LaunchedEffect(openFilesNonce) {
-        if (openFilesNonce > 0) activeTab = ToolsSubTab.WORKSPACE
+    LaunchedEffect(openFilesNonce, advancedSecurityUi) {
+        if (openFilesNonce > 0 || !advancedSecurityUi) {
+            activeTab = ToolsSubTab.WORKSPACE
+        }
     }
 
     Column(
@@ -112,8 +119,9 @@ fun DiagnosticsToolsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -129,73 +137,79 @@ fun DiagnosticsToolsScreen(
                 }
             }
             Text(
-                text = "Tools, Security Vault & Workspace",
+                text = if (advancedSecurityUi) "Tools, Security Vault & Workspace" else "Saved Files & Backups",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
         Text(
-            text = "Enterprise Zero-Trust Security Center, Keystore keys, workspace artifacts, safe backups, cyber terminal & plugins.",
+            text = if (advancedSecurityUi) {
+                "Enterprise Zero-Trust Security Center, Keystore keys, workspace artifacts, safe backups, cyber terminal & plugins."
+            } else {
+                "Private photos, PDFs, research notes, songs, storyboards & encrypted backups stored safely on your phone."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = activeTab == ToolsSubTab.SECURITY,
-                onClick = { activeTab = ToolsSubTab.SECURITY },
-                leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Security Vault", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_security")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.NETWORK,
-                onClick = { activeTab = ToolsSubTab.NETWORK },
-                leadingIcon = { Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Network & Diag", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_network")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.KEYS,
-                onClick = { activeTab = ToolsSubTab.KEYS },
-                leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Keys", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_keys")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.WORKSPACE,
-                onClick = { activeTab = ToolsSubTab.WORKSPACE },
-                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Workspace", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_workspace")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.TERMINAL,
-                onClick = { activeTab = ToolsSubTab.TERMINAL },
-                leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Terminal", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_terminal")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.PLUGINS,
-                onClick = { activeTab = ToolsSubTab.PLUGINS },
-                leadingIcon = { Icon(Icons.Default.Extension, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("Plugins", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_plugins")
-            )
-            FilterChip(
-                selected = activeTab == ToolsSubTab.MCP,
-                onClick = { activeTab = ToolsSubTab.MCP },
-                leadingIcon = { Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                label = { Text("MCP", fontSize = 12.sp) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_mcp")
-            )
+        if (advancedSecurityUi) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.SECURITY,
+                    onClick = { activeTab = ToolsSubTab.SECURITY },
+                    leadingIcon = { Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Security Vault", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_security")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.NETWORK,
+                    onClick = { activeTab = ToolsSubTab.NETWORK },
+                    leadingIcon = { Icon(Icons.Default.NetworkCheck, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Network & Diag", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_network")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.KEYS,
+                    onClick = { activeTab = ToolsSubTab.KEYS },
+                    leadingIcon = { Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Keys", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_keys")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.WORKSPACE,
+                    onClick = { activeTab = ToolsSubTab.WORKSPACE },
+                    leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Workspace", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_workspace")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.TERMINAL,
+                    onClick = { activeTab = ToolsSubTab.TERMINAL },
+                    leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Terminal", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_terminal")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.PLUGINS,
+                    onClick = { activeTab = ToolsSubTab.PLUGINS },
+                    leadingIcon = { Icon(Icons.Default.Extension, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("Plugins", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_plugins")
+                )
+                FilterChip(
+                    selected = activeTab == ToolsSubTab.MCP,
+                    onClick = { activeTab = ToolsSubTab.MCP },
+                    leadingIcon = { Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("MCP", fontSize = 12.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("tools_subtab_mcp")
+                )
+            }
         }
 
         when (activeTab) {
@@ -279,7 +293,7 @@ private enum class ArtifactFilterCategory(val label: String) {
     IMAGES("Images"),
     DOCS_PDF("Docs & PDFs"),
     VAULT("Vault 🔒"),
-    EXPORTS_3D("Exports & 3D")
+    EXPORTS_3D("Media & 3D")
 }
 
 @Composable
@@ -617,6 +631,7 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
             var previewTextTitle by remember { mutableStateOf<String?>(null) }
             var previewTextBody by remember { mutableStateOf<String?>(null) }
             var previewImageArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
+            var previewPdfArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
 
             if (previewTextTitle != null && previewTextBody != null) {
                 AlertDialog(
@@ -660,6 +675,14 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                 )
             }
 
+            previewPdfArtifact?.let { pdfArt ->
+                InAppPdfPreviewDialog(
+                    file = pdfArt.file,
+                    displayName = pdfArt.name.removeSuffix(" 🔒"),
+                    onDismiss = { previewPdfArtifact = null }
+                )
+            }
+
             val filteredArtifacts = remember(artifacts, selectedCategory) {
                 when (selectedCategory) {
                     ArtifactFilterCategory.ALL -> artifacts
@@ -674,7 +697,10 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                     ArtifactFilterCategory.VAULT -> artifacts.filter { it.isEncrypted }
                     ArtifactFilterCategory.EXPORTS_3D -> artifacts.filter { art ->
                         val lower = art.name.lowercase()
-                        lower.contains(".obj") || lower.contains(".zip") || lower.contains(".mp3") || lower.contains(".wav") || lower.contains(".m4a") || art.folder.contains("3d") || art.folder.contains("exports") || art.folder.contains("code_projects")
+                        lower.contains(".obj") || lower.contains(".zip") || lower.contains(".mp3") || lower.contains(".wav") ||
+                            lower.contains(".m4a") || lower.contains(".mp4") || lower.contains("storyboard") ||
+                            art.folder.contains("3d") || art.folder.contains("exports") || art.folder.contains("code_projects") ||
+                            art.folder.contains("videos") || art.folder.contains("audio")
                     }
                 }
             }
@@ -726,9 +752,11 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                                 onClick = {
                                     val lowerName = item.name.lowercase()
                                     val isImg = lowerName.contains(".png") || lowerName.contains(".jpg") || lowerName.contains(".jpeg") || lowerName.contains(".webp")
+                                    val isPdf = lowerName.contains(".pdf")
                                     val isText = lowerName.contains(".txt") || lowerName.contains(".md") || lowerName.contains(".json") || lowerName.contains(".csv") || lowerName.contains(".obj")
                                     when {
                                         isImg -> previewImageArtifact = item
+                                        isPdf -> previewPdfArtifact = item
                                         isText -> {
                                             scope.launch {
                                                 val txt = withContext(Dispatchers.IO) {

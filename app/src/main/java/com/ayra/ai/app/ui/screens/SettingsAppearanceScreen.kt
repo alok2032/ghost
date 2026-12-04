@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -90,15 +91,19 @@ fun SettingsAppearanceScreen(
     val bubbleCornerDp by AyraPreferences.bubbleCornerDpFlow.collectAsStateWithLifecycle()
     val uiDensity by AyraPreferences.uiDensityFlow.collectAsStateWithLifecycle()
     val reducedMotion by AyraPreferences.reducedMotionFlow.collectAsStateWithLifecycle()
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -291,6 +296,18 @@ fun SettingsAppearanceScreen(
                                 checked = reducedMotion,
                                 onCheckedChange = { AyraPreferences.setReducedMotionEnabled(context, it) },
                                 modifier = Modifier.testTag("reduced_motion_switch")
+                            )
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Advanced Tools & Security Vault", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("Show developer Wiki Lab, Arena, Security & Key tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = advancedSecurityUi,
+                                onCheckedChange = { AyraPreferences.setAdvancedSecurityUiEnabled(context, it) },
+                                modifier = Modifier.testTag("advanced_security_ui_switch")
                             )
                         }
                     }

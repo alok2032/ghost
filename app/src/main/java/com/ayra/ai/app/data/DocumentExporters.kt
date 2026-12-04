@@ -91,7 +91,7 @@ object DocumentExporters {
     }
 
     fun createRealPdf(context: Context, title: String, content: String): File? {
-        return try {
+        val nativePdfBytes = try {
             val pdfDocument = android.graphics.pdf.PdfDocument()
             val pageWidth = 595
             val pageHeight = 842
@@ -198,21 +198,107 @@ object DocumentExporters {
             val baos = ByteArrayOutputStream()
             pdfDocument.writeTo(baos)
             pdfDocument.close()
-            val pdfBytes = baos.toByteArray()
+            baos.toByteArray()
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentExporters", "Native PdfDocument unavailable, using PDF-1.4 fallback: ${e.message}")
+            ByteArray(0)
+        }
 
+        val finalPdfBytes = if (nativePdfBytes.size >= 32) {
+            nativePdfBytes
+        } else {
+            buildPureKotlinPdfBytes(title, content)
+        }
+        return try {
             val sanitized = title.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(24).ifBlank { "doc" }
             val vaultFile = EncryptedVaultStorage.storeEncryptedBytes(
                 context = context,
                 folder = "generated_pdfs",
                 originalName = "Ayra_AI_${sanitized}_${System.currentTimeMillis()}.pdf",
                 mimeType = "application/pdf",
-                plaintextBytes = pdfBytes
+                plaintextBytes = finalPdfBytes
             )
-            pdfBytes.fill(0)
+            finalPdfBytes.fill(0)
             vaultFile
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.e("DocumentExporters", "Failed to store encrypted PDF: ${e.message}")
             null
         }
+    }
+
+    private fun buildPureKotlinPdfBytes(title: String, content: String): ByteArray {
+        fun escapePdfText(s: String): String = buildString {
+            for (ch in s) {
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '(' -> append("\\(")
+                    ')' -> append("\\)")
+                    in '\u0020'..'\u007E' -> append(ch)
+                    else -> append('?')
+                }
+            }
+        }
+
+        val wrappedLines = mutableListOf<String>()
+        val rawLines = content.replace("\r\n", "\n").split("\n")
+        for (line in rawLines) {
+            val cleaned = line.trimEnd()
+            if (cleaned.isEmpty()) {
+                wrappedLines.add("")
+            } else {
+                var idx = 0
+                while (idx < cleaned.length && wrappedLines.size < 45) {
+                    val end = (idx + 82).coerceAtMost(cleaned.length)
+                    wrappedLines.add(cleaned.substring(idx, end))
+                    idx = end
+                }
+            }
+            if (wrappedLines.size >= 45) break
+        }
+
+        val streamContent = buildString {
+            append("BT\n")
+            append("/F1 15 Tf\n42 790 Td\n(").append(escapePdfText(title.take(70))).append(") Tj\n")
+            append("/F1 10.5 Tf\n0 -22 Td\n14 TL\n")
+            for (line in wrappedLines) {
+                append("(").append(escapePdfText(line)).append(") Tj\nT*\n")
+            }
+            append("ET\n")
+        }
+        val streamBytes = streamContent.toByteArray(Charsets.US_ASCII)
+
+        val out = ByteArrayOutputStream()
+        fun writeAscii(s: String) = out.write(s.toByteArray(Charsets.US_ASCII))
+
+        writeAscii("%PDF-1.4\n")
+        val offsets = mutableListOf<Int>()
+
+        fun writeObject(num: Int, body: String, extraBytes: ByteArray? = null) {
+            offsets.add(out.size())
+            writeAscii("$num 0 obj\n$body\n")
+            if (extraBytes != null) {
+                out.write(extraBytes)
+                writeAscii("\nendstream\n")
+            }
+            writeAscii("endobj\n")
+        }
+
+        writeObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        writeObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+        writeObject(
+            3,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>"
+        )
+        writeObject(4, "<< /Length ${streamBytes.size} >>\nstream", streamBytes)
+        writeObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+
+        val xrefOffset = out.size()
+        writeAscii("xref\n0 6\n0000000000 65535 f \n")
+        for (off in offsets) {
+            writeAscii(String.format(Locale.US, "%010d 00000 n \n", off))
+        }
+        writeAscii("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n$xrefOffset\n%%EOF\n")
+        return out.toByteArray()
     }
 
     fun convertImageToPdf(context: Context, imageUri: Uri, title: String = "Exported Image Document"): File? {

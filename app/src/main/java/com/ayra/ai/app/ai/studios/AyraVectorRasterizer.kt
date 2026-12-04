@@ -1,0 +1,482 @@
+package com.ayra.ai.app.ai.studios
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Pure-Kotlin Android Canvas Vector-to-PNG Rasterizer.
+ * Renders real AI-authored `<svg>` illustrations (gradients, cubic/quadratic paths, polygons, circles,
+ * ellipses, rectangles, lines) directly onto an offscreen hardware-independent [Bitmap] and saves
+ * verified PNG artwork without any external libraries or fake placeholder images.
+ */
+object AyraVectorRasterizer {
+
+    private data class GradientDef(
+        val isRadial: Boolean,
+        val x1: Float,
+        val y1: Float,
+        val x2: Float,
+        val y2: Float,
+        val cx: Float,
+        val cy: Float,
+        val r: Float,
+        val colors: IntArray,
+        val stops: FloatArray
+    )
+
+    fun extractSvgMarkup(rawText: String): String? {
+        val stripped = rawText
+            .replace(Regex("```(?:svg|xml|html)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace("```", "")
+            .trim()
+        val start = stripped.indexOf("<svg", ignoreCase = true)
+        val end = stripped.lastIndexOf("</svg>", ignoreCase = true)
+        if (start < 0 || end <= start) return null
+        val svg = stripped.substring(start, end + 6)
+        val shapeCount = Regex("<(rect|circle|ellipse|path|polygon|polyline|line)\\b", RegexOption.IGNORE_CASE)
+            .findAll(svg)
+            .count()
+        return if (shapeCount >= 3) svg else null
+    }
+
+    fun rasterizeSvgToPng(
+        context: Context,
+        svgMarkup: String,
+        width: Int = 800,
+        height: Int = 800
+    ): File? {
+        val cleanSvg = extractSvgMarkup(svgMarkup) ?: return null
+        val viewBoxMatch = Regex("viewBox\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE).find(cleanSvg)
+        var vbX = 0f
+        var vbY = 0f
+        var vbW = width.toFloat()
+        var vbH = height.toFloat()
+        if (viewBoxMatch != null) {
+            val nums = viewBoxMatch.groupValues[1].trim().split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
+            if (nums.size == 4 && nums[2] > 0f && nums[3] > 0f) {
+                vbX = nums[0]
+                vbY = nums[1]
+                vbW = nums[2]
+                vbH = nums[3]
+            }
+        }
+
+        val gradients = parseGradients(cleanSvg, vbW, vbH)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.parseColor("#0B1020"))
+        canvas.save()
+        canvas.scale(width.toFloat() / vbW, height.toFloat() / vbH)
+        canvas.translate(-vbX, -vbY)
+
+        var drawnElements = 0
+        val tagRegex = Regex("<(rect|circle|ellipse|line|polygon|polyline|path|text)\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1>)", RegexOption.IGNORE_CASE)
+        for (match in tagRegex.findAll(cleanSvg)) {
+            val tag = match.groupValues[1].lowercase(Locale.ROOT)
+            val attrs = parseAttributes(match.groupValues[2])
+            val body = match.groupValues.getOrNull(3).orEmpty()
+
+            val fillPaint = buildPaint(attrs, gradients, isStroke = false)
+            val strokePaint = buildPaint(attrs, gradients, isStroke = true)
+
+            when (tag) {
+                "rect" -> {
+                    val x = parseNum(attrs["x"], 0f)
+                    val y = parseNum(attrs["y"], 0f)
+                    val w = parseNum(attrs["width"], 0f)
+                    val h = parseNum(attrs["height"], 0f)
+                    val rx = parseNum(attrs["rx"] ?: attrs["ry"], 0f)
+                    if (w > 0f && h > 0f) {
+                        val rect = RectF(x, y, x + w, y + h)
+                        fillPaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
+                        strokePaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
+                        drawnElements++
+                    }
+                }
+                "circle" -> {
+                    val cx = parseNum(attrs["cx"], 0f)
+                    val cy = parseNum(attrs["cy"], 0f)
+                    val r = parseNum(attrs["r"], 0f)
+                    if (r > 0f) {
+                        fillPaint?.let { canvas.drawCircle(cx, cy, r, it) }
+                        strokePaint?.let { canvas.drawCircle(cx, cy, r, it) }
+                        drawnElements++
+                    }
+                }
+                "ellipse" -> {
+                    val cx = parseNum(attrs["cx"], 0f)
+                    val cy = parseNum(attrs["cy"], 0f)
+                    val rx = parseNum(attrs["rx"], 0f)
+                    val ry = parseNum(attrs["ry"], 0f)
+                    if (rx > 0f && ry > 0f) {
+                        val rect = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
+                        fillPaint?.let { canvas.drawOval(rect, it) }
+                        strokePaint?.let { canvas.drawOval(rect, it) }
+                        drawnElements++
+                    }
+                }
+                "line" -> {
+                    val x1 = parseNum(attrs["x1"], 0f)
+                    val y1 = parseNum(attrs["y1"], 0f)
+                    val x2 = parseNum(attrs["x2"], 0f)
+                    val y2 = parseNum(attrs["y2"], 0f)
+                    (strokePaint ?: fillPaint)?.let { p ->
+                        p.style = Paint.Style.STROKE
+                        if (p.strokeWidth <= 0f) p.strokeWidth = 3f
+                        canvas.drawLine(x1, y1, x2, y2, p)
+                        drawnElements++
+                    }
+                }
+                "polygon", "polyline" -> {
+                    val pts = (attrs["points"] ?: "").trim().split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
+                    if (pts.size >= 4) {
+                        val p = Path()
+                        p.moveTo(pts[0], pts[1])
+                        var idx = 2
+                        while (idx + 1 < pts.size) {
+                            p.lineTo(pts[idx], pts[idx + 1])
+                            idx += 2
+                        }
+                        if (tag == "polygon") p.close()
+                        if (tag == "polygon") fillPaint?.let { canvas.drawPath(p, it) }
+                        strokePaint?.let { canvas.drawPath(p, it) }
+                        drawnElements++
+                    }
+                }
+                "path" -> {
+                    val d = attrs["d"].orEmpty()
+                    val path = parseSvgPath(d)
+                    if (!path.isEmpty) {
+                        fillPaint?.let { canvas.drawPath(path, it) }
+                        strokePaint?.let { canvas.drawPath(path, it) }
+                        drawnElements++
+                    }
+                }
+                "text" -> {
+                    val cleanText = body.replace(Regex("<[^>]+>"), "").trim()
+                    if (cleanText.isNotBlank()) {
+                        val x = parseNum(attrs["x"], vbW * 0.5f)
+                        val y = parseNum(attrs["y"], vbH * 0.9f)
+                        val fontSize = parseNum(attrs["font-size"], 26f)
+                        val p = (fillPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }).apply {
+                            textSize = fontSize
+                            if (attrs["text-anchor"].equals("middle", ignoreCase = true)) {
+                                textAlign = Paint.Align.CENTER
+                            }
+                        }
+                        canvas.drawText(cleanText, x, y, p)
+                    }
+                }
+            }
+        }
+        canvas.restore()
+
+        if (drawnElements < 3) {
+            bitmap.recycle()
+            return null
+        }
+
+        val outDir = File(context.filesDir, "generated_images").apply { if (!exists()) mkdirs() }
+        val outFile = File(outDir, "ayra_vec_${System.currentTimeMillis()}.png")
+        return try {
+            FileOutputStream(outFile).use { fos ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
+            }
+            bitmap.recycle()
+            outFile
+        } catch (e: Exception) {
+            bitmap.recycle()
+            outFile.delete()
+            null
+        }
+    }
+
+    private fun parseGradients(svg: String, vbW: Float, vbH: Float): Map<String, GradientDef> {
+        val map = linkedMapOf<String, GradientDef>()
+        val gradRegex = Regex("<(linearGradient|radialGradient)\\b([^>]*)>([\\s\\S]*?)</\\1>", RegexOption.IGNORE_CASE)
+        val stopRegex = Regex("<stop\\b([^>]*)/?>", RegexOption.IGNORE_CASE)
+
+        for (m in gradRegex.findAll(svg)) {
+            val isRadial = m.groupValues[1].equals("radialGradient", ignoreCase = true)
+            val attrs = parseAttributes(m.groupValues[2])
+            val id = attrs["id"]?.trim().orEmpty()
+            if (id.isBlank()) continue
+            val stopsBody = m.groupValues[3]
+            val colors = mutableListOf<Int>()
+            val offsets = mutableListOf<Float>()
+            for (sm in stopRegex.findAll(stopsBody)) {
+                val sa = parseAttributes(sm.groupValues[1])
+                val colStr = sa["stop-color"] ?: extractStyleProp(sa["style"], "stop-color") ?: "#FFFFFF"
+                val op = parseNum(sa["stop-opacity"] ?: extractStyleProp(sa["style"], "stop-opacity"), 1f)
+                val parsedColor = parseSvgColor(colStr, op) ?: Color.WHITE
+                val off = parseCoordOrPercent(sa["offset"], 1f, if (offsets.isEmpty()) 0f else 1f)
+                colors.add(parsedColor)
+                offsets.add(off.coerceIn(0f, 1f))
+            }
+            if (colors.size < 2) {
+                val base = colors.firstOrNull() ?: Color.CYAN
+                colors.add(base)
+                offsets.add(1f)
+            }
+            map[id] = GradientDef(
+                isRadial = isRadial,
+                x1 = parseCoordOrPercent(attrs["x1"], vbW, 0f),
+                y1 = parseCoordOrPercent(attrs["y1"], vbH, 0f),
+                x2 = parseCoordOrPercent(attrs["x2"], vbW, 0f),
+                y2 = parseCoordOrPercent(attrs["y2"], vbH, vbH),
+                cx = parseCoordOrPercent(attrs["cx"], vbW, vbW * 0.5f),
+                cy = parseCoordOrPercent(attrs["cy"], vbH, vbH * 0.5f),
+                r = parseCoordOrPercent(attrs["r"], max(vbW, vbH), max(vbW, vbH) * 0.5f).coerceAtLeast(1f),
+                colors = colors.toIntArray(),
+                stops = offsets.toFloatArray()
+            )
+        }
+        return map
+    }
+
+    private fun buildPaint(
+        attrs: Map<String, String>,
+        gradients: Map<String, GradientDef>,
+        isStroke: Boolean
+    ): Paint? {
+        val styleAttr = attrs["style"]
+        val overallOpacity = parseNum(attrs["opacity"] ?: extractStyleProp(styleAttr, "opacity"), 1f).coerceIn(0f, 1f)
+        if (isStroke) {
+            val rawStroke = attrs["stroke"] ?: extractStyleProp(styleAttr, "stroke") ?: return null
+            if (rawStroke.equals("none", ignoreCase = true)) return null
+            val strokeOp = parseNum(attrs["stroke-opacity"] ?: extractStyleProp(styleAttr, "stroke-opacity"), 1f)
+            val color = parseSvgColor(rawStroke, overallOpacity * strokeOp) ?: return null
+            return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                this.color = color
+                strokeWidth = parseNum(attrs["stroke-width"] ?: extractStyleProp(styleAttr, "stroke-width"), 2f).coerceAtLeast(0.5f)
+                strokeCap = when ((attrs["stroke-linecap"] ?: "").lowercase(Locale.ROOT)) {
+                    "round" -> Paint.Cap.ROUND
+                    "square" -> Paint.Cap.SQUARE
+                    else -> Paint.Cap.BUTT
+                }
+                strokeJoin = Paint.Join.ROUND
+            }
+        } else {
+            val rawFill = attrs["fill"] ?: extractStyleProp(styleAttr, "fill") ?: "#FFFFFF"
+            if (rawFill.equals("none", ignoreCase = true)) return null
+            val fillOp = parseNum(attrs["fill-opacity"] ?: extractStyleProp(styleAttr, "fill-opacity"), 1f)
+            val alphaMult = (overallOpacity * fillOp).coerceIn(0f, 1f)
+            val urlMatch = Regex("url\\(#([^)]+)\\)", RegexOption.IGNORE_CASE).find(rawFill)
+            if (urlMatch != null) {
+                val g = gradients[urlMatch.groupValues[1].trim()]
+                if (g != null) {
+                    val shader = if (g.isRadial) {
+                        RadialGradient(g.cx, g.cy, g.r, g.colors, g.stops, Shader.TileMode.CLAMP)
+                    } else {
+                        LinearGradient(g.x1, g.y1, g.x2, g.y2, g.colors, g.stops, Shader.TileMode.CLAMP)
+                    }
+                    return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.FILL
+                        this.shader = shader
+                        alpha = (alphaMult * 255).toInt()
+                    }
+                }
+            }
+            val color = parseSvgColor(rawFill, alphaMult) ?: return null
+            return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                this.color = color
+            }
+        }
+    }
+
+    private fun parseAttributes(raw: String): Map<String, String> {
+        val map = linkedMapOf<String, String>()
+        val attrRegex = Regex("([a-zA-Z_:][a-zA-Z0-9_.:-]*)\\s*=\\s*([\"'])([\\s\\S]*?)\\2")
+        for (m in attrRegex.findAll(raw)) {
+            map[m.groupValues[1].lowercase(Locale.ROOT)] = m.groupValues[3]
+        }
+        return map
+    }
+
+    private fun extractStyleProp(style: String?, prop: String): String? {
+        if (style.isNullOrBlank()) return null
+        val m = Regex("(?:^|;)\\s*${Regex.escape(prop)}\\s*:\\s*([^;]+)", RegexOption.IGNORE_CASE).find(style)
+        return m?.groupValues?.get(1)?.trim()
+    }
+
+    private fun parseCoordOrPercent(raw: String?, maxDim: Float, defaultVal: Float): Float {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return defaultVal
+        return if (trimmed.endsWith("%")) {
+            val pct = trimmed.dropLast(1).toFloatOrNull() ?: return defaultVal
+            (pct / 100f) * maxDim
+        } else {
+            trimmed.replace("px", "").toFloatOrNull() ?: defaultVal
+        }
+    }
+
+    private fun parseNum(raw: String?, defaultVal: Float): Float {
+        if (raw.isNullOrBlank()) return defaultVal
+        return raw.trim().replace("px", "").toFloatOrNull() ?: defaultVal
+    }
+
+    private fun parseSvgColor(raw: String, opacity: Float = 1f): Int? {
+        val t = raw.trim().lowercase(Locale.ROOT)
+        if (t.isEmpty() || t == "none" || t == "transparent") return null
+        val base = when {
+            t.startsWith("#") && t.length == 4 -> {
+                val r = t[1]; val g = t[2]; val b = t[3]
+                runCatching { Color.parseColor("#$r$r$g$g$b$b") }.getOrNull()
+            }
+            t.startsWith("rgb(") -> {
+                val nums = t.removePrefix("rgb(").removeSuffix(")").split(",").mapNotNull { it.trim().toIntOrNull() }
+                if (nums.size >= 3) Color.rgb(nums[0].coerceIn(0, 255), nums[1].coerceIn(0, 255), nums[2].coerceIn(0, 255)) else null
+            }
+            t.startsWith("rgba(") -> {
+                val parts = t.removePrefix("rgba(").removeSuffix(")").split(",")
+                if (parts.size >= 4) {
+                    val r = parts[0].trim().toIntOrNull() ?: 0
+                    val g = parts[1].trim().toIntOrNull() ?: 0
+                    val b = parts[2].trim().toIntOrNull() ?: 0
+                    val a = ((parts[3].trim().toFloatOrNull() ?: 1f) * 255f).toInt().coerceIn(0, 255)
+                    Color.argb(a, r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+                } else null
+            }
+            else -> runCatching { Color.parseColor(t) }.getOrNull()
+        } ?: return null
+
+        val combinedAlpha = min(255, max(0, ((Color.alpha(base) / 255f) * opacity.coerceIn(0f, 1f) * 255f).toInt()))
+        return Color.argb(combinedAlpha, Color.red(base), Color.green(base), Color.blue(base))
+    }
+
+    internal fun parseSvgPath(d: String): Path {
+        val path = Path()
+        if (d.isBlank()) return path
+        val tokens = Regex("([MmLlHhVvCcQqTtSsAaZz])|(-?\\d*\\.?\\d+(?:[eE][+-]?\\d+)?)").findAll(d).map { it.value }.toList()
+        var idx = 0
+        var cmd = 'M'
+        var curX = 0f
+        var curY = 0f
+        var startX = 0f
+        var startY = 0f
+        var lastCtrlX = 0f
+        var lastCtrlY = 0f
+
+        fun nextFloat(): Float? {
+            if (idx >= tokens.size) return null
+            val v = tokens[idx].toFloatOrNull() ?: return null
+            idx++
+            return v
+        }
+
+        while (idx < tokens.size) {
+            val tok = tokens[idx]
+            if (tok.length == 1 && tok[0].isLetter()) {
+                cmd = tok[0]
+                idx++
+                if (cmd == 'Z' || cmd == 'z') {
+                    path.close()
+                    curX = startX
+                    curY = startY
+                    continue
+                }
+            }
+            when (cmd) {
+                'M', 'm' -> {
+                    val x = nextFloat() ?: break
+                    val y = nextFloat() ?: break
+                    val nx = if (cmd == 'm') curX + x else x
+                    val ny = if (cmd == 'm') curY + y else y
+                    path.moveTo(nx, ny)
+                    curX = nx; curY = ny; startX = nx; startY = ny
+                    cmd = if (cmd == 'm') 'l' else 'L'
+                }
+                'L', 'l' -> {
+                    val x = nextFloat() ?: break
+                    val y = nextFloat() ?: break
+                    val nx = if (cmd == 'l') curX + x else x
+                    val ny = if (cmd == 'l') curY + y else y
+                    path.lineTo(nx, ny)
+                    curX = nx; curY = ny
+                }
+                'H', 'h' -> {
+                    val x = nextFloat() ?: break
+                    val nx = if (cmd == 'h') curX + x else x
+                    path.lineTo(nx, curY)
+                    curX = nx
+                }
+                'V', 'v' -> {
+                    val y = nextFloat() ?: break
+                    val ny = if (cmd == 'v') curY + y else y
+                    path.lineTo(curX, ny)
+                    curY = ny
+                }
+                'C', 'c' -> {
+                    val x1 = nextFloat() ?: break; val y1 = nextFloat() ?: break
+                    val x2 = nextFloat() ?: break; val y2 = nextFloat() ?: break
+                    val x = nextFloat() ?: break; val y = nextFloat() ?: break
+                    val rel = cmd == 'c'
+                    val ax1 = if (rel) curX + x1 else x1; val ay1 = if (rel) curY + y1 else y1
+                    val ax2 = if (rel) curX + x2 else x2; val ay2 = if (rel) curY + y2 else y2
+                    val ax = if (rel) curX + x else x; val ay = if (rel) curY + y else y
+                    path.cubicTo(ax1, ay1, ax2, ay2, ax, ay)
+                    lastCtrlX = ax2; lastCtrlY = ay2; curX = ax; curY = ay
+                }
+                'S', 's' -> {
+                    val x2 = nextFloat() ?: break; val y2 = nextFloat() ?: break
+                    val x = nextFloat() ?: break; val y = nextFloat() ?: break
+                    val rel = cmd == 's'
+                    val ax1 = 2f * curX - lastCtrlX; val ay1 = 2f * curY - lastCtrlY
+                    val ax2 = if (rel) curX + x2 else x2; val ay2 = if (rel) curY + y2 else y2
+                    val ax = if (rel) curX + x else x; val ay = if (rel) curY + y else y
+                    path.cubicTo(ax1, ay1, ax2, ay2, ax, ay)
+                    lastCtrlX = ax2; lastCtrlY = ay2; curX = ax; curY = ay
+                }
+                'Q', 'q' -> {
+                    val x1 = nextFloat() ?: break; val y1 = nextFloat() ?: break
+                    val x = nextFloat() ?: break; val y = nextFloat() ?: break
+                    val rel = cmd == 'q'
+                    val ax1 = if (rel) curX + x1 else x1; val ay1 = if (rel) curY + y1 else y1
+                    val ax = if (rel) curX + x else x; val ay = if (rel) curY + y else y
+                    path.quadTo(ax1, ay1, ax, ay)
+                    lastCtrlX = ax1; lastCtrlY = ay1; curX = ax; curY = ay
+                }
+                'T', 't' -> {
+                    val x = nextFloat() ?: break; val y = nextFloat() ?: break
+                    val rel = cmd == 't'
+                    val ax1 = 2f * curX - lastCtrlX; val ay1 = 2f * curY - lastCtrlY
+                    val ax = if (rel) curX + x else x; val ay = if (rel) curY + y else y
+                    path.quadTo(ax1, ay1, ax, ay)
+                    lastCtrlX = ax1; lastCtrlY = ay1; curX = ax; curY = ay
+                }
+                'A', 'a' -> {
+                    val rx = nextFloat() ?: break; val ry = nextFloat() ?: break
+                    nextFloat() ?: break; nextFloat() ?: break; nextFloat() ?: break
+                    val x = nextFloat() ?: break; val y = nextFloat() ?: break
+                    val ax = if (cmd == 'a') curX + x else x
+                    val ay = if (cmd == 'a') curY + y else y
+                    if (rx > 0f && ry > 0f) {
+                        val mx = (curX + ax) / 2f
+                        val my = (curY + ay) / 2f
+                        path.quadTo(mx, my - min(rx, ry) * 0.25f, ax, ay)
+                    } else {
+                        path.lineTo(ax, ay)
+                    }
+                    curX = ax; curY = ay
+                }
+                else -> idx++
+            }
+        }
+        return path
+    }
+}

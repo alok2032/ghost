@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -87,9 +88,10 @@ fun ModelsArenaScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -319,11 +321,11 @@ private fun RegistryHealthPanel(context: android.content.Context) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(11.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                    .border(1.dp, statusColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .border(0.8.dp, statusColor.copy(alpha = 0.35f), RoundedCornerShape(11.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -334,7 +336,7 @@ private fun RegistryHealthPanel(context: android.content.Context) {
                         text = entry.displayName,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -345,26 +347,19 @@ private fun RegistryHealthPanel(context: android.content.Context) {
                             entry.latencyMs?.let { append(" • ${it}ms") }
                         },
                         color = statusColor,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(
-                    text = "${entry.tierStatus.label} • ${entry.contextWindow} • ${entry.rateLimitNote}",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 11.sp
-                )
-                Text(
-                    text = "Model: ${entry.modelId} • ${entry.verificationStatus.label} • ${entry.authRequirement}",
-                    color = if (entry.verificationStatus == com.ayra.ai.app.ai.providers.ModelVerificationStatus.UNVERIFIED) {
-                        MaterialTheme.colorScheme.tertiary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    fontSize = 11.sp
+                    text = "${entry.tierStatus.label} • ${entry.contextWindow} • ${entry.modelId}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 entry.lastError?.takeIf { it.isNotBlank() }?.let { err ->
-                    Text(text = err, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                    Text(text = err, color = MaterialTheme.colorScheme.error, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

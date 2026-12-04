@@ -349,6 +349,9 @@ fun DeviceAndUsageDashboardPanel(
     val uiConfig = LocalAyraUiConfig.current
     val usageMetrics by AiUsageTracker.metricsFlow.collectAsStateWithLifecycle()
     val dailyUsage by AiUsageTracker.dailyStatsFlow.collectAsStateWithLifecycle()
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
 
     var sessionCount by remember { mutableStateOf(0) }
     var messageCount by remember { mutableStateOf(0) }
@@ -403,9 +406,10 @@ fun DeviceAndUsageDashboardPanel(
             }
         }
 
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ollama / Local LLM Host Live Probe", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        if (advancedSecurityUi) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ollama / Local LLM Host Live Probe", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 OutlinedTextField(
                     value = ollamaHost,
                     onValueChange = { ollamaHost = it },
@@ -453,8 +457,9 @@ fun DeviceAndUsageDashboardPanel(
                     }
                 }
                 Text(ollamaStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (ollamaModels.isNotEmpty()) {
-                    Text("Installed Local Models: ${ollamaModels.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = uiConfig.accentColor)
+                    if (ollamaModels.isNotEmpty()) {
+                        Text("Installed Local Models: ${ollamaModels.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = uiConfig.accentColor)
+                    }
                 }
             }
         }
@@ -496,13 +501,15 @@ fun DeviceAndUsageDashboardPanel(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = onOpenModels, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Models & Keys Hub") }
-            OutlinedButton(onClick = onOpenTools, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Tools & Plugins") }
+            Button(onClick = onOpenModels, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("AI Models") }
+            OutlinedButton(onClick = onOpenTools, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Saved Files") }
         }
-        OutlinedButton(onClick = onOpenSecurityCenter, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Open Zero-Trust Security Vault")
+        if (advancedSecurityUi) {
+            OutlinedButton(onClick = onOpenSecurityCenter, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Open Zero-Trust Security Vault")
+            }
         }
     }
 }

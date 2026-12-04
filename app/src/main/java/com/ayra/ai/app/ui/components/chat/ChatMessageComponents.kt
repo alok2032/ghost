@@ -91,32 +91,33 @@ internal fun GlassMessageBubble(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(if (isUser) 0.82f else 1f)
-                .clip(RoundedCornerShape(18.dp))
+                .fillMaxWidth(if (isUser) 0.86f else 1f)
+                .clip(RoundedCornerShape(15.dp))
                 .background(if (isUser) UserBubble else GlassSurfaceDark)
                 .border(
-                    1.2.dp,
+                    0.9.dp,
                     if (isUser) {
-                        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.5f), Color(0x3300FFFF)))
+                        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.45f), Color(0x3300FFFF)))
                     } else {
-                        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), NeonPurple.copy(alpha = 0.5f), NeonRose.copy(alpha = 0.6f)))
+                        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.55f), NeonPurple.copy(alpha = 0.4f), NeonRose.copy(alpha = 0.45f)))
                     },
-                    RoundedCornerShape(18.dp)
+                    RoundedCornerShape(15.dp)
                 )
-                .padding(14.dp)
+                .padding(horizontal = 12.dp, vertical = 9.dp)
         ) {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(if (isUser) NeonCyan else NeonRose))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(if (isUser) NeonCyan else NeonRose))
                         Text(
                             text = if (isUser) "You" else "Ayra AI",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
                             color = if (isUser) NeonCyan else NeonRose
                         )
                     }
@@ -126,10 +127,17 @@ internal fun GlassMessageBubble(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(0xFF0F172A))
-                                .border(0.8.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .border(0.7.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Text("🤖 ${message.actionCommand}", color = NeonCyan, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = message.actionCommand,
+                                color = NeonCyan,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -143,13 +151,12 @@ internal fun GlassMessageBubble(
                         contentDescription = "Image preview",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp)
+                            .height(190.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                             .clickable { onImageClick(message.attachedImagePath) },
                         contentScale = ContentScale.Crop
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 if (message.craftType == "IMAGE" && !message.craftPayload.isNullOrBlank()) {
@@ -170,25 +177,25 @@ internal fun GlassMessageBubble(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.2.dp, NeonCyan, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, NeonCyan, RoundedCornerShape(12.dp))
                     ) {
                         SubcomposeAsyncImage(
                             model = activeImgModel,
                             contentDescription = "AI Generated Photo",
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(250.dp)
+                                .height(230.dp)
                                 .clickable { onImageClick(message.craftPayload) },
                             contentScale = ContentScale.Crop,
                             loading = {
                                 Box(
-                                    modifier = Modifier.fillMaxWidth().height(250.dp).background(Color(0xFF0F172A)),
+                                    modifier = Modifier.fillMaxWidth().height(230.dp).background(Color(0xFF0F172A)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        CircularProgressIndicator(modifier = Modifier.size(32.dp), color = NeonCyan, strokeWidth = 2.5.dp)
-                                        Text("Crafting 8K Ultra-HD Masterpiece...", color = TextSecondary, fontSize = 12.sp)
+                                        CircularProgressIndicator(modifier = Modifier.size(28.dp), color = NeonCyan, strokeWidth = 2.5.dp)
+                                        Text("Generating HD Photo...", color = TextSecondary, fontSize = 11.5.sp)
                                     }
                                 }
                             },
@@ -196,12 +203,12 @@ internal fun GlassMessageBubble(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(250.dp)
+                                        .height(230.dp)
                                         .background(Color(0xFF1E293B))
                                         .clickable { imgRetryTick++ },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Could not render image preview • Tap to retry", color = TextSecondary, fontSize = 12.sp)
+                                    Text("Tap to reload preview", color = TextSecondary, fontSize = 12.sp)
                                 }
                             }
                         )
@@ -210,45 +217,37 @@ internal fun GlassMessageBubble(
                                 .align(Alignment.BottomEnd)
                                 .padding(8.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.75f))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .background(Color.Black.copy(alpha = 0.72f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
                         ) {
-                            Text("HD 8K Masterpiece • Tap to Expand 🔍", color = NeonCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Tap to Expand 🔍", color = NeonCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 if ((message.craftType == "VIDEO" || message.craftType == "STORYBOARD") && !message.craftPayload.isNullOrBlank()) {
                     VideoPlayerCard(jsonPayload = message.craftPayload, onExpand = onImageClick)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (message.craftType == "SONG" && !message.craftPayload.isNullOrBlank()) {
                     SongPlayerCard(jsonPayload = message.craftPayload)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (message.craftType == "3D") {
                     ThreeDModelCard(craftPayload = message.craftPayload, title = "3D Interactive Hologram")
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if ((message.craftType == "SCHEDULED_ROUTINE" || message.craftType == "SCHEDULED_CALL" ||
                             message.craftType == "SCHEDULED_MESSAGE" || message.craftType == "SCHEDULED_REMINDER") &&
                     !message.craftPayload.isNullOrBlank()
                 ) {
                     ScheduledRoutineBannerCard(jsonPayload = message.craftPayload)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (message.craftType == "PDF_DOWNLOAD" && !message.craftPayload.isNullOrBlank()) {
                     PdfDocumentDownloadCard(filePath = message.craftPayload)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (message.craftType == "CYBER_TERMINAL") {
                     CyberTerminalCard(initialCommand = message.craftPayload)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 if (message.craftType == "GITHUB_PLUGIN" && !message.craftPayload.isNullOrBlank()) {
                     GitHubPluginCard(jsonPayload = message.craftPayload, onRunPluginPrompt = onRunPluginPrompt)
-                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
                 MarkdownCodeContentView(
@@ -261,84 +260,110 @@ internal fun GlassMessageBubble(
                             isSensitive = true,
                             autoClearMs = if (AyraPreferences.isClipboardAutoClearEnabled(context)) 60_000L else 0L
                         )
-                        Toast.makeText(context, "Code copied securely! / কোড কপি করা হয়েছে 📋", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Code copied 📋", Toast.LENGTH_SHORT).show()
                     }
                 )
 
                 if (isUser) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        if (onDelete != null) {
-                            IconButton(
-                                onClick = onDelete,
-                                modifier = Modifier.size(48.dp).testTag("delete_user_message_button")
-                            ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message / বার্তা মুছুন", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onCopy() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy question", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(NeonCyan.copy(alpha = 0.12f))
+                                .clickable { onEdit(message.content) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("edit_question_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Question", tint = NeonCyan, modifier = Modifier.size(12.dp))
+                                Text(
+                                    text = "Edit",
+                                    color = NeonCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        Row(
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF0B132B).copy(alpha = 0.85f))
-                                .border(1.dp, Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.7f), NeonPurple.copy(alpha = 0.5f))), RoundedCornerShape(10.dp))
-                                .clickable { onEdit(message.content) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("edit_question_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Question / প্রশ্ন এডিট", tint = NeonCyan, modifier = Modifier.size(13.dp))
-                            Text(
-                                text = "Edit / এডিট",
-                                color = NeonCyan,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (onDelete != null) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onDelete() }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("delete_user_message_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                            }
                         }
                     }
                 } else {
-                    Spacer(modifier = Modifier.height(8.dp))
                     val isErrorBubble = message.content.trimStart().startsWith("⚠️")
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = onCopy, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onCopy() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextSecondary, modifier = Modifier.size(15.dp))
                         }
-                        IconButton(onClick = onSpeak, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Listen", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onSpeak() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Listen", tint = NeonCyan, modifier = Modifier.size(16.dp))
                         }
-                        IconButton(onClick = { onEdit(message.content) }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Note / নোট এডিট", tint = NeonPurple, modifier = Modifier.size(18.dp))
+                        Box(
+                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onEdit(message.content) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Note", tint = NeonPurple, modifier = Modifier.size(15.dp))
                         }
                         if (onRegenerate != null) {
-                            IconButton(
-                                onClick = onRegenerate,
-                                modifier = Modifier.size(48.dp).testTag("regenerate_message_button")
+                            Box(
+                                modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onRegenerate() }.testTag("regenerate_message_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Regenerate / উত্তর পুনরায় তৈরি", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Refresh, contentDescription = "Regenerate", tint = NeonCyan, modifier = Modifier.size(16.dp))
                             }
                         }
                         if (onDelete != null) {
-                            IconButton(
-                                onClick = onDelete,
-                                modifier = Modifier.size(48.dp).testTag("delete_message_button")
+                            Box(
+                                modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.testTag("delete_message_button"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message / বার্তা মুছুন", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                         if (isErrorBubble) {
                             Row(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFF1E293B))
-                                    .border(1.dp, NeonRose.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                    .border(0.8.dp, NeonRose.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                                     .clickable {
                                         AndroidHardeningHelper.copyWithSensitivityProtection(
                                             context = context,
@@ -349,13 +374,13 @@ internal fun GlassMessageBubble(
                                         )
                                         Toast.makeText(context, "Diagnostic copied! 📋", Toast.LENGTH_SHORT).show()
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                                     .testTag("copy_diagnostic_button"),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Diagnostic", tint = NeonRose, modifier = Modifier.size(14.dp))
-                                Text("Copy Diagnostic", color = NeonRose, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Diagnostic", tint = NeonRose, modifier = Modifier.size(13.dp))
+                                Text("Copy Diagnostic", color = NeonRose, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

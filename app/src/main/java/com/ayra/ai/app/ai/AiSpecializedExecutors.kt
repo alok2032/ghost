@@ -90,6 +90,18 @@ internal class AiSpecializedExecutors(
 
         val enrichedPrompt = "$researchSystemPrompt$liveGroundingText\n\nTopic to Investigate:\n$effectivePrompt"
 
+        val topicTitle = topic.ifBlank { "Deep_Research" }
+        fun archiveResearchIfPossible(body: String) {
+            val safeContext = context ?: return
+            if (body.isNotBlank()) {
+                runCatching {
+                    com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(safeContext, "Research_$topicTitle", body)
+                }.onFailure { err ->
+                    android.util.Log.w("AiSpecializedExecutors", "Could not archive research doc: ${err.message}")
+                }
+            }
+        }
+
         if (hasCloudOrFirebaseAi() && context != null) {
             try {
                 val poolResp = ProviderPool(context, externalAiProviders).executeSync(
@@ -107,6 +119,7 @@ internal class AiSpecializedExecutors(
                     } else {
                         poolResp.text
                     }
+                    archiveResearchIfPossible(fullText)
                     return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (${poolResp.modelUsed}) 🔬")
                 }
             } catch (e: CancellationException) {
@@ -129,6 +142,7 @@ internal class AiSpecializedExecutors(
                     val fullText = if (citationsBlock.isNotBlank() && !fbRes.text.contains("### 📚 Grounded Web Sources")) {
                         fbRes.text + "\n\n### 📚 Grounded Web Sources" + citationsBlock
                     } else fbRes.text
+                    archiveResearchIfPossible(fullText)
                     return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (Firebase Gemini) 🔬")
                 }
             } catch (e: CancellationException) {
@@ -145,6 +159,7 @@ internal class AiSpecializedExecutors(
                     val fullText = if (citationsBlock.isNotBlank() && !res.contains("### 📚 Grounded Web Sources")) {
                         res + "\n\n### 📚 Grounded Web Sources" + citationsBlock
                     } else res
+                    archiveResearchIfPossible(fullText)
                     return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (Gemini 3.6 Flash) 🔬")
                 }
             } catch (e: CancellationException) {
@@ -160,6 +175,7 @@ internal class AiSpecializedExecutors(
             } else {
                 "# 🔬 Deep Research: $topic\n\n*(AI synthesis currently unreachable; showing verified live web evidence)*\n$liveGroundingText"
             }
+            archiveResearchIfPossible(groundedOnly)
             return AiResponse(
                 text = groundedOnly,
                 craftType = "RESEARCH",

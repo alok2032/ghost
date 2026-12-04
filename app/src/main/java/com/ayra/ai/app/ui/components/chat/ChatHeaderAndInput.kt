@@ -154,8 +154,8 @@ internal fun GlassHeaderBar(
             )
             .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        val compactOverflowNewChat = maxWidth < 324.dp && isSpeaking && onOpenDrawer != null
-        val orbSize = if (maxWidth < 324.dp) 30.dp else 34.dp
+        val compactOverflowNewChat = (maxWidth < 390.dp && isSpeaking) || (maxWidth < 330.dp && onOpenDrawer != null)
+        val orbSize = if (maxWidth < 340.dp) 30.dp else 34.dp
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -164,7 +164,7 @@ internal fun GlassHeaderBar(
             if (onOpenDrawer != null) {
                 IconButton(
                     onClick = onOpenDrawer,
-                    modifier = Modifier.size(48.dp).testTag("chat_open_drawer_button")
+                    modifier = Modifier.size(44.dp).testTag("chat_open_drawer_button")
                 ) {
                     Icon(Icons.Default.Menu, contentDescription = "Open Workspace Menu", tint = NeonCyan)
                 }
@@ -173,10 +173,10 @@ internal fun GlassHeaderBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = 46.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .clickable { onLogoClick() }
-                    .padding(end = 4.dp)
+                    .padding(horizontal = 4.dp)
                     .testTag("ayra_logo_button"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -202,10 +202,10 @@ internal fun GlassHeaderBar(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(7.dp))
 
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                    val showInlineBadge = !isSpeaking && maxWidth >= 148.dp
+                    val showInlineBadge = !isSpeaking && maxWidth >= 132.dp
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.Center
@@ -213,7 +213,7 @@ internal fun GlassHeaderBar(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = "Ayra AI",
@@ -223,29 +223,28 @@ internal fun GlassHeaderBar(
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .testTag("header_brand_title")
+                                modifier = Modifier.testTag("header_brand_title")
                             )
 
                             if (showInlineBadge) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(7.dp))
+                                        .clip(RoundedCornerShape(6.dp))
                                         .background(Color(0xFF131B2E).copy(alpha = 0.9f))
-                                        .border(0.9.dp, animatedGradient, RoundedCornerShape(7.dp))
+                                        .border(0.8.dp, animatedGradient, RoundedCornerShape(6.dp))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        .testTag("header_by_alok_badge")
+                                        .testTag("header_by_alok_badge"),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = "By Alok",
                                         style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.3.sp,
+                                        letterSpacing = 0.2.sp,
                                         maxLines = 1,
                                         softWrap = false,
-                                        overflow = TextOverflow.Clip
+                                        overflow = TextOverflow.Visible
                                     )
                                 }
                             }
@@ -584,17 +583,17 @@ internal fun EmptyCosmicState(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(top = 18.dp, start = 14.dp, end = 14.dp, bottom = 12.dp),
+            .padding(top = 56.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
+        verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Ayra AI",
                 style = MaterialTheme.typography.headlineLarge.copy(brush = animatedGradient),
                 fontWeight = FontWeight.Black,
-                fontSize = 30.sp,
-                letterSpacing = 1.2.sp,
+                fontSize = 32.sp,
+                letterSpacing = 1.sp,
                 maxLines = 1,
                 softWrap = false
             )
@@ -603,93 +602,45 @@ internal fun EmptyCosmicState(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xFF0F172A).copy(alpha = 0.85f))
-                    .border(1.2.dp, animatedGradient, RoundedCornerShape(8.dp))
+                    .border(1.dp, animatedGradient, RoundedCornerShape(8.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = "By Alok",
                     style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
+                    letterSpacing = 0.5.sp,
                     maxLines = 1,
                     softWrap = false
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text(
             text = if (currentPersona == "GF_COMPANION") {
-                "Sweet Companion & All-in-One Autonomous AI Master"
+                "Your personal companion & intelligent assistant"
             } else {
-                "Zero-Config Frontier AI • Live Google Search • Multi-Layer Wiki • Agent & Code"
+                "Ask anything — live news, deep wiki, photos, PDFs & code"
             },
             color = TextSecondary,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
         val context = androidx.compose.ui.platform.LocalContext.current
         val localTickState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
-        val (readinessSummary, badgeAccentColor, showQuickEnable) = remember(currentPersona, readinessRefreshKey, localTickState.intValue) {
-            val ext = com.ayra.ai.app.ai.providers.ExternalAiProviders(context)
-            val extChannels = runCatching { ext.getActiveChannels() }.getOrDefault(emptyList())
-            val hasPollinationsKey = com.ayra.ai.app.data.AyraPreferences.getPollinationsKey(context).isNotBlank()
-            val reliableExtCount = extChannels.count {
-                it.provider != com.ayra.ai.app.ai.providers.AiProviderType.POLLINATIONS_FREE || hasPollinationsKey
-            }
-            val savedCount = runCatching { ext.getSavedKeyProvidersIgnoringConsent().size }.getOrDefault(0)
-            val fbReady = runCatching { com.ayra.ai.app.ai.FirebaseAiEngine.isAvailable(context) }.getOrDefault(false)
+        val showQuickEnable = remember(readinessRefreshKey, localTickState.intValue) {
             val hasConsent = com.ayra.ai.app.data.AyraPreferences.hasExternalAiConsent(context)
             val freePoolOn = com.ayra.ai.app.data.AyraPreferences.isFreeAiPoolEnabled(context)
             val localOnly = com.ayra.ai.app.data.AyraPreferences.isLocalOnlyAiModeEnabled(context)
-            val totalReliable = reliableExtCount + if (fbReady) 1 else 0
-            val needsQuickEnable = !localOnly && (!hasConsent || !freePoolOn)
-            when {
-                localOnly -> Triple("Local-Only Privacy Active (${extChannels.size} local engines)", NeonCyan, false)
-                totalReliable > 0 -> {
-                    val label = if (fbReady && reliableExtCount == 0) {
-                        "Built-in Ayra AI Active • Live Search & Multi-Wiki Ready"
-                    } else {
-                        "$totalReliable Primary AI Engines Active • Live Search & Ensemble Ready"
-                    }
-                    Triple(label, NeonGreen, needsQuickEnable)
-                }
-                extChannels.isNotEmpty() -> Triple("Community AI Active • Live Search Ready", NeonGreen, needsQuickEnable)
-                savedCount > 0 && !hasConsent -> Triple("$savedCount Key(s) Saved • Tap to enable Cloud Consent", Color(0xFFF59E0B), true)
-                else -> Triple("Tap below to Activate All AIs & Live Search or configure Keys", NeonRose, true)
-            }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(GlassSurfaceDark.copy(alpha = 0.7f))
-                .border(1.dp, badgeAccentColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                .clickable { onOpenSetup() }
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-                .testTag("ai_readiness_badge")
-        ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(badgeAccentColor))
-            Text(
-                text = readinessSummary,
-                color = badgeAccentColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            !localOnly && (!hasConsent || !freePoolOn)
         }
 
         if (showQuickEnable) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -712,100 +663,12 @@ internal fun EmptyCosmicState(
             ) {
                 Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
                 Text(
-                    text = "Enable All Active AIs & Live Search ⚡",
+                    text = "Enable Live AI & Search ⚡",
                     color = NeonCyan,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        val starterCapabilities = listOf(
-            Triple(
-                "starter_live_news",
-                "🌐 Live News Today" to "Verified breaking headlines & sources",
-                "Give me today's latest breaking world and tech news with verified sources."
-            ),
-            Triple(
-                "starter_multi_wiki",
-                "🧅 Deep & Dark Wiki" to "Surface + Academic + Tor/I2P layers",
-                "Explain Tor Onion Routing and Deep Web architecture using Multi-Layer Wiki sources."
-            ),
-            Triple(
-                "starter_code_architect",
-                "💻 Code Architect" to "Full production Kotlin, Python & web",
-                "Build a clean, complete Kotlin Jetpack Compose task manager screen with state management."
-            ),
-            Triple(
-                "starter_prompt_studio",
-                "🎨 Photo & Video Prompt" to "Generate visuals & media in chat",
-                "Generate an ultra-detailed futuristic neon city night artwork image."
-            )
-        )
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            starterCapabilities.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowItems.forEach { (tag, labelPair, promptText) ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 64.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(GlassSurfaceDark.copy(alpha = 0.72f))
-                                .border(1.dp, NeonCyan.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
-                                .clickable { onQuickPrompt(promptText) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag(tag),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = labelPair.first,
-                                color = TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = labelPair.second,
-                                color = TextSecondary,
-                                fontSize = 10.5.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(GlassSurfaceDark.copy(alpha = 0.6f))
-                .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 7.dp)
-        ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NeonCyan))
-            Text(
-                text = "Type any prompt for Photo, Video, PDF, Music & Code — tap '+' to attach files",
-                color = NeonCyan,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }

@@ -760,6 +760,7 @@ class Phase3HardeningAndRegressionTest {
             ExportPaths.GENERATED_PDFS,
             ExportPaths.GENERATED_DOCS,
             ExportPaths.GENERATED_IMAGES,
+            ExportPaths.GENERATED_VIDEOS,
             ExportPaths.GENERATED_AUDIO,
             ExportPaths.GENERATED_3D,
             ExportPaths.PROJECT_ZIPS,

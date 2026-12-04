@@ -95,77 +95,73 @@ internal fun ControlCenterModelsAndProvidersSection(
         )
     }
 
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        coreTiers.forEach { tier ->
-            val isSelected = ModelTier.canonicalizeId(selectedModelTier) == tier.id
-            val tierColor = Color(tier.accentColorHex)
+    val canonicalSelected = ModelTier.canonicalizeId(selectedModelTier)
+    val selectedTierObj = remember(canonicalSelected) {
+        coreTiers.firstOrNull { it.id == canonicalSelected } ?: ModelTier.AUTO
+    }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isSelected) tierColor.copy(alpha = 0.16f) else GlassSurfaceDark)
-                    .border(
-                        width = if (isSelected) 1.5.dp else 1.dp,
-                        color = if (isSelected) tierColor else Color(0x2200FFFF),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                    .clickable {
-                        onModelTierChange(tier.id)
-                        onQuickFeedback("মডেল সক্রিয়: ${tier.displayName}")
-                    }
-                    .padding(12.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        coreTiers.chunked(2).forEach { rowTiers ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                rowTiers.forEach { tier ->
+                    val isSelected = canonicalSelected == tier.id
+                    val tierColor = Color(tier.accentColorHex)
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (isSelected) tierColor.copy(alpha = 0.18f) else GlassSurfaceDark)
+                            .border(
+                                width = if (isSelected) 1.3.dp else 0.9.dp,
+                                color = if (isSelected) tierColor else Color(0x2200FFFF),
+                                shape = RoundedCornerShape(11.dp)
+                            )
+                            .clickable {
+                                onModelTierChange(tier.id)
+                                onQuickFeedback("মডেল সক্রিয়: ${tier.displayName}")
+                            }
+                            .padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Icon(
                             imageVector = if (isSelected) Icons.Default.RadioButtonChecked else Icons.Default.RadioButtonUnchecked,
                             contentDescription = null,
                             tint = if (isSelected) tierColor else TextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = tier.displayName,
                                 color = if (isSelected) tierColor else TextPrimary,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 11.5.sp,
+                                maxLines = 1
                             )
-                            Text(text = tier.providerName, color = TextSecondary, fontSize = 10.5.sp)
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF1E283F))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(text = tier.speedLabel, color = NeonCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(tierColor.copy(alpha = 0.2f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            ) {
-                                Text(text = tier.reasoningLabel, color = tierColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
+                            Text(
+                                text = "${tier.speedLabel} • ${tier.reasoningLabel}",
+                                color = TextSecondary,
+                                fontSize = 9.sp,
+                                maxLines = 1
+                            )
                         }
                     }
-
-                    Text(
-                        text = tier.description,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.padding(start = 28.dp)
-                    )
                 }
             }
         }
+        Text(
+            text = "${selectedTierObj.displayName}: ${selectedTierObj.description}",
+            color = TextSecondary,
+            fontSize = 10.5.sp,
+            lineHeight = 14.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF0F172A).copy(alpha = 0.7f))
+                .padding(horizontal = 10.dp, vertical = 6.dp)
+        )
     }
 
     var activationRevision by remember { mutableStateOf(0) }
@@ -284,41 +280,44 @@ internal fun ControlCenterModelsAndProvidersSection(
         }
     }
 
-    var showPluginHub by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(GlassSurfaceDark)
-            .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
-            .clickable { showPluginHub = !showPluginHub }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "🧩 GitHub Plugins & Extensions",
-            color = NeonCyan,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp
-        )
-        Text(
-            text = if (showPluginHub) "Hide ▲" else "Manage ▼",
-            color = TextSecondary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-    if (showPluginHub) {
-        GitHubPluginHubSection(
-            context = context,
-            onUsePluginPrompt = { prompt ->
-                onSelectPrompt(prompt)
-                onDismiss()
-            },
-            onQuickFeedback = onQuickFeedback
-        )
+    val showAdvancedUi = remember(activationRevision) { AyraPreferences.isAdvancedSecurityUiEnabled(context) }
+    if (showAdvancedUi) {
+        var showPluginHub by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(GlassSurfaceDark)
+                .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
+                .clickable { showPluginHub = !showPluginHub }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "🧩 GitHub Plugins & Extensions",
+                color = NeonCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp
+            )
+            Text(
+                text = if (showPluginHub) "Hide ▲" else "Manage ▼",
+                color = TextSecondary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        if (showPluginHub) {
+            GitHubPluginHubSection(
+                context = context,
+                onUsePluginPrompt = { prompt ->
+                    onSelectPrompt(prompt)
+                    onDismiss()
+                },
+                onQuickFeedback = onQuickFeedback
+            )
+        }
     }
 }
 
@@ -431,15 +430,15 @@ internal fun ControlCenterPersonaSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Settings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("AI Assistant", color = if (isNeutral) NeonCyan else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Text("AI Assistant", color = if (isNeutral) NeonCyan else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Text(
-                    text = "নির্ভরযোগ্য ও সরাসরি পেশাদার সহকারী। কোডিং, গবেষণা ও দৈনন্দিন কাজের জন্য ডিফল্ট মোড।",
+                    text = "কাজ, কোডিং ও গবেষণার ডিফল্ট মোড",
                     color = TextSecondary,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp
                 )
             }
         }
@@ -464,15 +463,15 @@ internal fun ControlCenterPersonaSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Favorite, contentDescription = null, tint = NeonRose, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Favorite, contentDescription = null, tint = NeonRose, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Companion (18+)", color = if (isGf) NeonRose else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Text("Companion (18+)", color = if (isGf) NeonRose else TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Text(
-                    text = "আন্তরিক ও যত্নশীল কথোপকথন মোড (১৮+ বছর বয়সীদের জন্য ঐচ্ছিক অপ্ট-ইন)।",
+                    text = "আন্তরিক ও যত্নশীল কথোপকথন মোড",
                     color = TextSecondary,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp
                 )
             }
         }

@@ -354,7 +354,8 @@ object AiMediaPromptSynthesizer {
         httpClient: OkHttpClient = imageDownloadClient,
         urlValidator: (String) -> UrlValidationResult = {
             NetworkSecurityHelper.validatePublicHttpsUrl(it)
-        }
+        },
+        bearerToken: String? = null
     ): Result<File> {
         if (imageUrl.isBlank()) {
             return Result.failure(IllegalArgumentException("Image URL is blank."))
@@ -362,7 +363,11 @@ object AiMediaPromptSynthesizer {
         val outDir = File(context.filesDir, "generated_images").apply { mkdirs() }
         val destFile = File(outDir, "ayra_flux_${System.currentTimeMillis()}.png")
         return try {
-            val request = Request.Builder().url(imageUrl).get().build()
+            val reqBuilder = Request.Builder().url(imageUrl).get()
+            if (!bearerToken.isNullOrBlank()) {
+                reqBuilder.header("Authorization", "Bearer ${bearerToken.trim()}")
+            }
+            val request = reqBuilder.build()
             NetworkSecurityHelper.executePublicHttpsWithValidatedRedirects(
                 client = httpClient,
                 initialRequest = request,

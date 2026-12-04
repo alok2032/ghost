@@ -122,6 +122,22 @@ fun AyraWorkspaceHost(
     val activeSessionId by viewModel.activeSessionId.collectAsStateWithLifecycle()
     val activeProjectId by AyraPreferences.activeProjectIdFlow.collectAsStateWithLifecycle()
     val activeAssistantId by AyraPreferences.activeAssistantIdFlow.collectAsStateWithLifecycle()
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
+    val visibleDestinations = remember(advancedSecurityUi) {
+        if (advancedSecurityUi) {
+            AyraDestination.entries.toList()
+        } else {
+            listOf(
+                AyraDestination.CHAT,
+                AyraDestination.PROJECTS_ASSISTANTS,
+                AyraDestination.MEMORY,
+                AyraDestination.TOOLS_HUB,
+                AyraDestination.SETTINGS_APPEARANCE
+            )
+        }
+    }
 
     val workspaceDao = remember { ChatDatabase.getDatabase(context).ayraWorkspaceDao() }
     val projectsFlow = remember(workspaceDao) {
@@ -338,15 +354,25 @@ fun AyraWorkspaceHost(
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
-                    AyraDestination.entries.forEach { dest ->
+                    visibleDestinations.forEach { dest ->
+                        val titleText = if (!advancedSecurityUi && dest == AyraDestination.TOOLS_HUB) {
+                            "Saved Files & Backups"
+                        } else {
+                            dest.title
+                        }
+                        val subtitleText = if (!advancedSecurityUi && dest == AyraDestination.TOOLS_HUB) {
+                            "Photos, PDFs, Research & Device Vault"
+                        } else {
+                            dest.subtitle
+                        }
                         NavigationDrawerItem(
                             selected = currentDest == dest,
                             onClick = { navigateTo(dest) },
                             icon = { Icon(dest.icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
                             label = {
                                 Column {
-                                    Text(dest.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(dest.subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(titleText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(subtitleText, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             },
                             colors = NavigationDrawerItemDefaults.colors(
@@ -460,14 +486,19 @@ fun AyraWorkspaceHost(
                                 Icon(Icons.Default.AddComment, contentDescription = "New Chat")
                             }
                             HorizontalDivider(modifier = Modifier.width(40.dp).padding(vertical = 6.dp))
-                            AyraDestination.entries.forEach { dest ->
+                            visibleDestinations.forEach { dest ->
+                                val railLabel = if (!advancedSecurityUi && dest == AyraDestination.TOOLS_HUB) {
+                                    "Files"
+                                } else {
+                                    dest.shortLabel
+                                }
                                 NavigationRailItem(
                                     selected = currentDest == dest,
                                     onClick = { navigateTo(dest) },
                                     icon = { Icon(dest.icon, contentDescription = dest.title) },
                                     label = {
                                         Text(
-                                            text = dest.shortLabel,
+                                            text = railLabel,
                                             fontSize = 10.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis

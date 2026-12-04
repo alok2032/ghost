@@ -95,7 +95,7 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
                 }
             }
             trimmed.startsWith("> ") -> result.add(MdBlock.Quote(trimmed.removePrefix("> ").trim()))
-            trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
+            trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") || trimmed.startsWith("+ ") -> {
                 result.add(MdBlock.Bullet("•", trimmed.drop(2).trim()))
             }
             TRIPLE_LEADING_BOLD_LINE_REGEX.matches(trimmed) -> {
@@ -158,7 +158,7 @@ private fun buildInlineAnnotated(
     return remember(normalizedText, accent, codeBg) {
         buildAnnotatedString {
             val mdLinkRegex = Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")
-            val tokenRegex = Regex("(\\[[^\\]]+]\\(https?://[^)\\s]+\\)|\\*\\*\\*[^*]+\\*\\*\\*|\\*\\*[^*]+\\*\\*|\\*[^*\\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
+            val tokenRegex = Regex("(\\[[^\\]]+]\\(https?://[^)\\s]+\\)|\\*\\*\\*[^*\\n]+\\*\\*\\*|\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|\\*[^*\\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
             var cursor = 0
             tokenRegex.findAll(normalizedText).forEach { match ->
                 if (match.range.first > cursor) {
@@ -193,6 +193,11 @@ private fun buildInlineAnnotated(
                         pop()
                     }
                     token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
+                        pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
+                        append(token.substring(2, token.length - 2))
+                        pop()
+                    }
+                    token.startsWith("__") && token.endsWith("__") && token.length > 4 -> {
                         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
                         append(token.substring(2, token.length - 2))
                         pop()

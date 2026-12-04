@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,19 +59,20 @@ internal fun ChatAttachmentHubDialog(
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(22.dp),
             color = Color(0xFF070B16),
-            border = BorderStroke(1.5.dp, Brush.linearGradient(listOf(NeonCyan, NeonPurple, NeonRose))),
+            border = BorderStroke(1.3.dp, Brush.linearGradient(listOf(NeonCyan, NeonPurple, NeonRose))),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .heightIn(max = 520.dp)
-                .padding(vertical = 12.dp)
+                .padding(vertical = 10.dp)
+                .testTag("chat_attachment_hub_dialog")
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -93,16 +95,23 @@ internal fun ChatAttachmentHubDialog(
                         }
                         Column {
                             Text(
-                                text = "Attach Media & Location",
+                                text = "Attach & Analyze",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NeonCyan,
-                                fontSize = 16.sp
+                                fontSize = 15.5.sp
                             )
-                            Text("Photo, Video, PDF, Music & Code work directly by chat prompt", color = TextSecondary, fontSize = 10.sp)
+                            Text(
+                                text = "Saved privately in your phone's encrypted vault",
+                                color = TextSecondary,
+                                fontSize = 10.sp
+                            )
                         }
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp).testTag("attach_hub_close_button")
+                    ) {
                         Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -113,30 +122,34 @@ internal fun ChatAttachmentHubDialog(
                     bgColor = Color(0xFF0F172A),
                     title = "Take Photo with Camera",
                     subtitle = "ছবি তুলে সরাসরি এআই অ্যানালাইসিস করুন",
+                    modifier = Modifier.testTag("attach_camera_row"),
                     onClick = { onDismiss(); onTakePhoto() }
                 )
                 AttachmentHubRow(
                     icon = Icons.Default.Image,
                     tint = NeonPurple,
                     bgColor = Color(0xFF0F172A),
-                    title = "Upload from Photos / Gallery",
-                    subtitle = "গ্যালারির ছবি দিয়ে ভিশন, অবজেক্ট বা লেখা পড়ুন",
+                    title = "Upload Photo from Gallery",
+                    subtitle = "গ্যালারির ছবি দিয়ে ভিশন, লেখা ও অবজেক্ট পড়ুন",
+                    modifier = Modifier.testTag("attach_gallery_row"),
                     onClick = { onDismiss(); onPickGallery() }
                 )
                 AttachmentHubRow(
                     icon = Icons.Default.Description,
                     tint = NeonCyan,
                     bgColor = Color(0xFF0F172A),
-                    title = "Upload Document / PDF File",
-                    subtitle = "PDF বা ডকুমেন্টের সারাংশ ও প্রশ্নোত্তর",
+                    title = "Upload PDF / Word / Document",
+                    subtitle = "PDF, DOCX বা টেক্সট ফাইলের সারাংশ ও প্রশ্নোত্তর",
+                    modifier = Modifier.testTag("attach_document_row"),
                     onClick = { onDismiss(); onPickDocument() }
                 )
                 AttachmentHubRow(
                     icon = Icons.Default.LocationOn,
                     tint = NeonRose,
                     bgColor = Color(0xFF131B2E),
-                    title = "Share Current GPS Location",
-                    subtitle = "বর্তমান অক্ষাংশ, দ্রাঘিমাংশ ও ম্যাপ লিঙ্ক যোগ করুন",
+                    title = "Share Live GPS Location",
+                    subtitle = "বর্তমান অবস্থান, আবহাওয়া ও কাছাকাছি তথ্য জানুন",
+                    modifier = Modifier.testTag("attach_location_row"),
                     onClick = { onDismiss(); onShareGpsLocation() }
                 )
             }
@@ -151,23 +164,24 @@ private fun AttachmentHubRow(
     bgColor: Color,
     title: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .border(0.8.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(12.dp))
         Column {
-            Text(title, color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = TextSecondary, fontSize = 10.5.sp)
         }
     }

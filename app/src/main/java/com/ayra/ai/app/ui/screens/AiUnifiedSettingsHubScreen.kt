@@ -78,6 +78,9 @@ fun AiUnifiedSettingsHubScreen(
     val thinkingMode by AyraPreferences.thinkingModeFlow.collectAsStateWithLifecycle(
         initialValue = AyraPreferences.getThinkingMode(context)
     )
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
     val networkState by NetworkConnectivityManager.stateFlow.collectAsStateWithLifecycle()
 
     val isLocalOnly = remember(refreshTick) { AyraPreferences.isLocalOnlyAiModeEnabled(context) }
@@ -114,9 +117,9 @@ fun AiUnifiedSettingsHubScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -243,18 +246,20 @@ fun AiUnifiedSettingsHubScreen(
                     ) {
                         Icon(Icons.Default.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Models Arena", fontSize = 12.sp)
+                        Text("AI Models Status", fontSize = 12.sp)
                     }
-                    OutlinedButton(
-                        onClick = onOpenSecurityCenter,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("ai_hub_open_security_button")
-                    ) {
-                        Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Security Vault", fontSize = 12.sp)
+                    if (advancedSecurityUi) {
+                        OutlinedButton(
+                            onClick = onOpenSecurityCenter,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("ai_hub_open_security_button")
+                        ) {
+                            Icon(Icons.Default.Security, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Security Vault", fontSize = 12.sp)
+                        }
                     }
                 }
             }

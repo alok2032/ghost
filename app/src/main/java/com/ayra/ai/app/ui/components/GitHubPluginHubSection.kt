@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayra.ai.app.ai.plugins.GitHubPluginEngine
 import com.ayra.ai.app.ai.plugins.GitHubPluginRegistry
+import com.ayra.ai.app.ai.studios.AiStudioRepoPresets
 import com.ayra.ai.app.ui.theme.GlassSurfaceDark
 import com.ayra.ai.app.ui.theme.NeonCyan
 import com.ayra.ai.app.ui.theme.NeonGold
@@ -257,6 +258,35 @@ fun GitHubPluginHubSection(
                     )
                 }
             }
+        }
+
+        Button(
+            onClick = {
+                scope.launch {
+                    val added = AiStudioRepoPresets.ensureStudioConnectorsRegistered(context)
+                    val msg = if (added.isNotEmpty()) {
+                        "✅ Connected ${added.size} Media Studio engine(s): Hyperframes • OpenMontage • Higgsfield"
+                    } else {
+                        "✓ Hyperframes • OpenMontage • Higgsfield Studio Engines already active"
+                    }
+                    statusMessage = msg
+                    onQuickFeedback(msg)
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = NeonPurple.copy(alpha = 0.22f)),
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("connect_video_studio_repos_button")
+        ) {
+            Text(
+                text = "🎬 Connect Video/Photo Studios (Hyperframes • OpenMontage • Higgsfield)",
+                color = NeonCyan,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
         // Installed Plugins List

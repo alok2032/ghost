@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -88,6 +89,9 @@ fun ControlCenterSheet(
     var selectedLanguage by remember { mutableStateOf(AyraPreferences.getPreferredLanguage(context)) }
     var isKeySectionExpanded by remember { mutableStateOf(false) }
     var showCompanionAgeGateDialog by remember { mutableStateOf(false) }
+    val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
+        initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -108,19 +112,21 @@ fun ControlCenterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 6.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ControlCenterHeader(onDismiss = onDismiss)
 
             HorizontalDivider(color = Color(0x3300FFFF), thickness = 0.8.dp)
 
-            ControlCenterPermissionsCard(
-                onRequestSinglePermission = onRequestSinglePermission,
-                canScheduleExactAlarms = canScheduleExactAlarms,
-                onOpenExactAlarmSettings = onOpenExactAlarmSettings
-            )
+            if (advancedSecurityUi) {
+                ControlCenterPermissionsCard(
+                    onRequestSinglePermission = onRequestSinglePermission,
+                    canScheduleExactAlarms = canScheduleExactAlarms,
+                    onOpenExactAlarmSettings = onOpenExactAlarmSettings
+                )
+            }
 
             ControlCenterCloudAccountCard(
                 userDisplayName = userDisplayName,
@@ -128,8 +134,6 @@ fun ControlCenterSheet(
                 onSignOut = onSignOut,
                 onDismiss = onDismiss
             )
-
-            HorizontalDivider(color = Color(0x2200FFFF), thickness = 0.8.dp)
 
             ControlCenterModelsAndProvidersSection(
                 context = context,
@@ -142,12 +146,14 @@ fun ControlCenterSheet(
                 onQuickFeedback = onQuickFeedback
             )
 
-            HorizontalDivider(color = Color(0x2200FFFF), thickness = 0.8.dp)
+            if (advancedSecurityUi) {
+                HorizontalDivider(color = Color(0x2200FFFF), thickness = 0.8.dp)
 
-            ControlCenterPrivacySummaryCard(
-                onOpenSecurityCenter = onOpenSecurityCenter,
-                onDismiss = onDismiss
-            )
+                ControlCenterPrivacySummaryCard(
+                    onOpenSecurityCenter = onOpenSecurityCenter,
+                    onDismiss = onDismiss
+                )
+            }
 
             HorizontalDivider(color = Color(0x2200FFFF), thickness = 0.8.dp)
 

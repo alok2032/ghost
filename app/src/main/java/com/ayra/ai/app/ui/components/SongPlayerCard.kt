@@ -139,7 +139,8 @@ fun SongPlayerCard(
                             isPlaying = true
                             AyraAudioSynthesizer.playSynthSong(
                                 chordsText = chords,
-                                bpm = parsedBpm
+                                bpm = parsedBpm,
+                                context = context
                             ) { active ->
                                 isPlaying = active
                             }

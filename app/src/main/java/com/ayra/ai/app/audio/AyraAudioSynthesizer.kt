@@ -143,18 +143,25 @@ object AyraAudioSynthesizer {
                     val rootBass = triad[0] / 2.0
                     val fifthPad = triad[2]
 
+                    val leadOctave = if (step % 8 in listOf(2, 5, 7)) 2.0 else 1.5
+                    val leadNote = triad[(step * 2) % triad.size] * leadOctave
+                    val softPulse = if (step % 2 == 0) 0.04 else 0.015
+
                     for (i in 0 until stepSamples) {
                         val t = i.toDouble() / sampleRate
                         val norm = i.toDouble() / stepSamples
                         val arpEnv = exp(-3.5 * norm)
                         val padEnv = if (norm < 0.08) norm / 0.08 else 1.0 - 0.15 * norm
+                        val drumEnv = exp(-28.0 * norm)
 
-                        val melody = 0.42 * sin(2.0 * PI * arpeggioNote * t) * arpEnv
-                        val harmony = 0.25 * (sin(2.0 * PI * triad[1] * t) + sin(2.0 * PI * fifthPad * t)) * 0.5 * padEnv
+                        val melody = 0.36 * sin(2.0 * PI * arpeggioNote * t) * arpEnv +
+                            0.14 * sin(2.0 * PI * leadNote * t) * arpEnv
+                        val harmony = 0.24 * (sin(2.0 * PI * triad[1] * t) + sin(2.0 * PI * fifthPad * t)) * 0.5 * padEnv
                         val bass = 0.28 * sin(2.0 * PI * rootBass * t) * padEnv
+                        val drumSub = softPulse * sin(2.0 * PI * (95.0 * (1.0 - 0.4 * norm)) * t) * drumEnv
                         val overtone = 0.08 * sin(2.0 * PI * (arpeggioNote * 2.0) * t) * arpEnv
 
-                        val mixed = (melody + harmony + bass + overtone).coerceIn(-0.98, 0.98)
+                        val mixed = (melody + harmony + bass + drumSub + overtone).coerceIn(-0.98, 0.98)
                         buffer[i] = (mixed * Short.MAX_VALUE * 0.72).toInt().toShort()
                     }
 
@@ -268,19 +275,25 @@ object AyraAudioSynthesizer {
                 val arpeggioNote = triad[step % triad.size] * if (step % 4 == 3) 2.0 else 1.0
                 val rootBass = triad[0] / 2.0
                 val fifthPad = triad[2]
+                val leadOctave = if (step % 8 in listOf(2, 5, 7)) 2.0 else 1.5
+                val leadNote = triad[(step * 2) % triad.size] * leadOctave
+                val softPulse = if (step % 2 == 0) 0.04 else 0.015
 
                 for (i in 0 until stepSamples) {
                     val t = i.toDouble() / sampleRate
                     val norm = i.toDouble() / stepSamples
                     val arpEnv = exp(-3.5 * norm)
                     val padEnv = if (norm < 0.08) norm / 0.08 else 1.0 - 0.15 * norm
+                    val drumEnv = exp(-28.0 * norm)
 
-                    val melody = 0.42 * sin(2.0 * PI * arpeggioNote * t) * arpEnv
-                    val harmony = 0.25 * (sin(2.0 * PI * triad[1] * t) + sin(2.0 * PI * fifthPad * t)) * 0.5 * padEnv
+                    val melody = 0.36 * sin(2.0 * PI * arpeggioNote * t) * arpEnv +
+                        0.14 * sin(2.0 * PI * leadNote * t) * arpEnv
+                    val harmony = 0.24 * (sin(2.0 * PI * triad[1] * t) + sin(2.0 * PI * fifthPad * t)) * 0.5 * padEnv
                     val bass = 0.28 * sin(2.0 * PI * rootBass * t) * padEnv
+                    val drumSub = softPulse * sin(2.0 * PI * (95.0 * (1.0 - 0.4 * norm)) * t) * drumEnv
                     val overtone = 0.08 * sin(2.0 * PI * (arpeggioNote * 2.0) * t) * arpEnv
 
-                    val mixed = (melody + harmony + bass + overtone).coerceIn(-0.98, 0.98)
+                    val mixed = (melody + harmony + bass + drumSub + overtone).coerceIn(-0.98, 0.98)
                     val pcm = (mixed * Short.MAX_VALUE * 0.72).toInt().toShort().toInt()
                     writeLittleEndianShort(pcm)
                 }

@@ -57,6 +57,7 @@ object AyraPreferences {
     private const val KEY_THINKING_MODE = "ai_thinking_mode"
     private const val KEY_ACTIVE_PROJECT_ID = "workspace_active_project_id"
     private const val KEY_ACTIVE_ASSISTANT_ID = "workspace_active_assistant_id"
+    private const val KEY_ADVANCED_SECURITY_UI = "ui_advanced_security_controls"
 
     // Response Characteristics & Structured Instructions
     private const val KEY_FORMALITY_LEVEL = "ai_char_formality"
@@ -107,6 +108,9 @@ object AyraPreferences {
     private val _screenCaptureBlockedFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
     val screenCaptureBlockedFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _screenCaptureBlockedFlow
 
+    private val _advancedSecurityUiFlow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val advancedSecurityUiFlow: kotlinx.coroutines.flow.StateFlow<Boolean> = _advancedSecurityUiFlow
+
     fun refreshUiFlows(context: Context) {
         getThemeMode(context)
         getAccentPreset(context)
@@ -119,6 +123,7 @@ object AyraPreferences {
         getActiveProjectId(context)
         getActiveAssistantId(context)
         isScreenCaptureBlocked(context)
+        isAdvancedSecurityUiEnabled(context)
     }
 
     fun getThemeMode(context: Context): String {
@@ -214,6 +219,17 @@ object AyraPreferences {
     fun setReducedMotionEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_REDUCED_MOTION, enabled).apply()
         _reducedMotionFlow.value = enabled
+    }
+
+    fun isAdvancedSecurityUiEnabled(context: Context): Boolean {
+        val enabled = getPrefs(context).getBoolean(KEY_ADVANCED_SECURITY_UI, false)
+        if (_advancedSecurityUiFlow.value != enabled) _advancedSecurityUiFlow.value = enabled
+        return enabled
+    }
+
+    fun setAdvancedSecurityUiEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_ADVANCED_SECURITY_UI, enabled).apply()
+        _advancedSecurityUiFlow.value = enabled
     }
 
     fun getThinkingMode(context: Context): String {
@@ -1057,5 +1073,6 @@ object AyraPreferences {
         _activeProjectIdFlow.value = 0L
         _activeAssistantIdFlow.value = 0L
         _screenCaptureBlockedFlow.value = false
+        _advancedSecurityUiFlow.value = false
     }
 }

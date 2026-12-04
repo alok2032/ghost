@@ -15,6 +15,7 @@ object ExportPaths {
     const val GENERATED_PDFS = "generated_pdfs"
     const val GENERATED_DOCS = "generated_docs"
     const val GENERATED_IMAGES = "generated_images"
+    const val GENERATED_VIDEOS = "generated_videos"
     const val GENERATED_AUDIO = "generated_audio"
     const val GENERATED_3D = "generated_3d"
     const val PROJECT_ZIPS = "project_zips"
@@ -53,6 +54,7 @@ object StorageHelper {
         ExportPaths.GENERATED_PDFS,
         ExportPaths.GENERATED_DOCS,
         ExportPaths.GENERATED_IMAGES,
+        ExportPaths.GENERATED_VIDEOS,
         ExportPaths.GENERATED_AUDIO,
         ExportPaths.GENERATED_3D,
         ExportPaths.PROJECT_ZIPS,

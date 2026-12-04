@@ -5,6 +5,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -255,25 +256,26 @@ class LiveNewsAndZeroConfigRoutingTest {
     }
 
     @Test
-    fun emptyCosmicStateStarterCardTriggersQuickPromptAndKeepsOneTapEnable() {
+    fun emptyCosmicStateHidesClutterStarterTilesAndKeepsOneTapEnable() {
         AyraPreferences.setLocalOnlyAiModeEnabled(context, false)
         AyraPreferences.setExternalAiConsent(context, false)
         AyraPreferences.setFreeAiPoolEnabled(context, false)
 
-        var capturedPrompt = ""
         composeRule.setContent {
             AyraTheme {
                 EmptyCosmicState(
                     currentPersona = "AI_ASSISTANT",
-                    onQuickPrompt = { capturedPrompt = it }
+                    onQuickPrompt = {}
                 )
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("starter_live_news").performScrollTo().assertIsDisplayed().performClick()
-        composeRule.waitForIdle()
-        assertTrue("Starter card should dispatch live news prompt", capturedPrompt.contains("news", ignoreCase = true))
+        assertTrue(
+            "Starter clutter tiles must stay hidden from the chat home screen",
+            composeRule.onAllNodesWithTag("starter_live_news").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithTag("starter_multi_wiki").fetchSemanticsNodes().isEmpty()
+        )
 
         composeRule.onNodeWithTag("quick_enable_all_ai_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -344,7 +346,10 @@ class LiveNewsAndZeroConfigRoutingTest {
         composeRule.onNodeWithTag("chat_open_drawer_button").assertIsDisplayed()
         composeRule.onNodeWithTag("ayra_logo_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("header_mute_voice_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("chat_header_more_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("new_chat_session_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_header_more_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat_sessions_button").assertIsDisplayed().performClick()

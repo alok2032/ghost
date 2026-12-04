@@ -151,15 +151,22 @@ class AyraOrchestrator(private val context: Context) {
             }
             AyraToolIntent.WIKI -> {
                 val isBengali = trimmed.any { it in '\u0980'..'\u09FF' }
-                val isDarkHint = trimmed.startsWith("/darkwiki", ignoreCase = true) || trimmed.startsWith("darkwiki:", ignoreCase = true)
-                val isDeepHint = trimmed.startsWith("/deepwiki", ignoreCase = true) || trimmed.startsWith("deepwiki:", ignoreCase = true)
+                val lowerTrimmed = trimmed.lowercase()
+                val isDarkHint = lowerTrimmed.startsWith("/darkwiki") || lowerTrimmed.startsWith("darkwiki:") ||
+                    lowerTrimmed.contains("dark wiki") || lowerTrimmed.contains("dark web") ||
+                    lowerTrimmed.contains("onion") || lowerTrimmed.contains("i2p")
+                val isDeepHint = lowerTrimmed.startsWith("/deepwiki") || lowerTrimmed.startsWith("deepwiki:") ||
+                    lowerTrimmed.contains("deep wiki") || lowerTrimmed.contains("arxiv") ||
+                    lowerTrimmed.contains("cve")
                 val layerFilter = when {
-                    isDarkHint -> "DARK_WEB"
-                    isDeepHint -> "DEEP_WEB"
+                    isDarkHint && !isDeepHint -> "DARK_WEB"
+                    isDeepHint && !isDarkHint -> "DEEP_WEB"
                     else -> null
                 }
-                val topic = trimmed.replace(Regex("(?i)^(/(wiki|deepwiki|darkwiki)|wiki:|deepwiki:|darkwiki:|উইকি:)\\s*"), "").trim()
-                    .ifBlank { trimmed }
+                val topic = trimmed.replace(
+                    Regex("(?i)^(/(wiki|deepwiki|darkwiki)|wiki:|deepwiki:|darkwiki:|উইকি:|deep\\s*(?:&|and)?\\s*dark\\s+wiki\\s*(?:on|about|for)?|deep\\s+wiki\\s*(?:on|about|for)?|dark\\s+wiki\\s*(?:on|about|for)?|multi-?layer\\s+wiki\\s*(?:on|about|for)?|wiki\\s+(?:on|about|for))\\s*"),
+                    ""
+                ).trim().ifBlank { trimmed }
                 emit(AyraEvent.Status("Searching Multi-Layer Wiki & Room Vector DB for: $topic..."))
 
                 val lookup = runCatching {
@@ -222,8 +229,14 @@ class AyraOrchestrator(private val context: Context) {
                                 "\n\n### Verified Sources ($provenanceHeader)\n" + wikiResult.citations.distinctBy { it.url }.take(6)
                                     .joinToString("\n") { "• [${it.layer}] ${it.title}: ${it.url}" }
                             } else ""
+                            val fullWikiText = streamEvent.response.text + cites
+                            runCatching {
+                                com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Wiki_$topic", fullWikiText)
+                            }.onFailure { err ->
+                                android.util.Log.w("AyraOrchestrator", "Could not archive wiki doc: ${err.message}")
+                            }
                             emit(AyraEvent.Complete(AiResponse(
-                                text = streamEvent.response.text + cites,
+                                text = fullWikiText,
                                 modelUsed = "Ayra Wiki (${streamEvent.response.modelUsed}) 🌐"
                             )))
                         }
@@ -234,8 +247,14 @@ class AyraOrchestrator(private val context: Context) {
                     val directBanner = if (lookup.usedOfflineVectorCache) {
                         "*[Serving fast offline results from Local Room Vector Database]*\n\n"
                     } else ""
+                    val directWikiText = "$directBanner$wikiMarkdown"
+                    runCatching {
+                        com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Wiki_$topic", directWikiText)
+                    }.onFailure { err ->
+                        android.util.Log.w("AyraOrchestrator", "Could not archive direct wiki doc: ${err.message}")
+                    }
                     emit(AyraEvent.Complete(AiResponse(
-                        text = "$directBanner$wikiMarkdown",
+                        text = directWikiText,
                         modelUsed = if (lookup.usedOfflineVectorCache) "Ayra Offline Vector DB ⚡" else "Ayra Multi-Layer Wiki Direct 🌐"
                     )))
                 }
@@ -363,6 +382,11 @@ class AyraOrchestrator(private val context: Context) {
                             val fullText = if (citationsBlock.isNotBlank() && !baseText.contains("### 📚 Grounded Web Sources")) {
                                 "$baseText\n\n### 📚 Grounded Web Sources$citationsBlock"
                             } else baseText
+                            runCatching {
+                                com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Research_$topic", fullText)
+                            }.onFailure { err ->
+                                android.util.Log.w("AyraOrchestrator", "Could not archive research doc: ${err.message}")
+                            }
                             emit(AyraEvent.Complete(AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (${streamEvent.response.modelUsed}) 🔬")))
                         }
                         is AyraStreamEvent.Error -> {
@@ -376,6 +400,11 @@ class AyraOrchestrator(private val context: Context) {
                             "# 🔬 ডিপ রিসার্চ: $topic\n\n*(এআই সিন্থেসিস সাময়িকভাবে অনুপলব্ধ; নিচে যাচাইকৃত লাইভ তথ্য দেখানো হলো)*\n\n$liveGrounding"
                         } else {
                             "# 🔬 Deep Research: $topic\n\n*(AI synthesis currently unreachable; showing verified live web evidence)*\n\n$liveGrounding"
+                        }
+                        runCatching {
+                            com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Research_$topic", fallbackText)
+                        }.onFailure { err ->
+                            android.util.Log.w("AyraOrchestrator", "Could not archive fallback research doc: ${err.message}")
                         }
                         emit(AyraEvent.Complete(AiResponse(text = fallbackText, craftType = "RESEARCH", modelUsed = "Verified Web Evidence 🌐")))
                     } else {

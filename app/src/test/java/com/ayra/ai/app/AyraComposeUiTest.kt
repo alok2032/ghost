@@ -100,6 +100,7 @@ class AyraComposeUiTest {
     @Test
     fun tabletWidthRendersNavigationRailAndNavigatesToResearchWiki() {
         AyraPreferences.setOnboardingCompleted(context, true)
+        AyraPreferences.setAdvancedSecurityUiEnabled(context, false)
         val db = ChatDatabase.getDatabase(context)
         val repo = ChatRepository(context, db.chatDao(), db.chatSessionDao())
         val vm = ChatViewModel(repo)
@@ -123,6 +124,15 @@ class AyraComposeUiTest {
 
             composeRule.onNodeWithTag("workspace_navigation_rail").assertIsDisplayed()
             composeRule.onNodeWithTag("rail_nav_chat").assertIsDisplayed()
+            assertTrue(
+                "Technical rail tabs should remain hidden by default for everyday users",
+                composeRule.onAllNodesWithTag("rail_nav_research_wiki").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithTag("rail_nav_security_center").fetchSemanticsNodes().isEmpty()
+            )
+
+            AyraPreferences.setAdvancedSecurityUiEnabled(context, true)
+            composeRule.waitForIdle()
+
             composeRule.onNodeWithTag("rail_nav_research_wiki").performScrollTo().assertIsDisplayed().performClick()
             composeRule.waitForIdle()
 

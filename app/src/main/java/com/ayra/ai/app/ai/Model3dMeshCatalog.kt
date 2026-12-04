@@ -242,7 +242,12 @@ object Model3dMeshCatalog {
         val faces = mutableListOf<List<Int>>()
         val edgeSet = linkedSetOf<Pair<Int, Int>>()
 
-        objText.lineSequence().forEach { line ->
+        val cleanedObj = objText
+            .replace(Regex("```(?:obj|wavefront|text)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace("```", "")
+            .trim()
+
+        cleanedObj.lineSequence().forEach { line ->
             val trimmed = line.trim()
             when {
                 trimmed.startsWith("v ") -> {

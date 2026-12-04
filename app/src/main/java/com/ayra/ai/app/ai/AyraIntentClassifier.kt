@@ -114,9 +114,10 @@ object AyraIntentClassifier {
         // PDF Intent
         val hasPdf = lower.contains("pdf") || lower.contains("পিডিএফ")
         val hasDoc = lower.contains("document") || lower.contains("ডকুমেন্ট")
-        val hasPdfAction = lower.contains("বানাও") || lower.contains("banano") || lower.contains("create") ||
-                lower.contains("make") || lower.contains("generate") || lower.contains("export") ||
-                lower.contains("save") || lower.contains("download")
+        val hasPdfAction = lower.contains("বানাও") || lower.contains("banano") || lower.contains("তৈরি") ||
+                lower.contains("toiri") || lower.contains("banie") || lower.contains("বানিয়ে") ||
+                lower.contains("create") || lower.contains("make") || lower.contains("generate") ||
+                lower.contains("export") || lower.contains("save") || lower.contains("download")
         if (hasPdf && (hasPdfAction || hasDoc)) {
             return AyraToolIntent.PDF
         }
@@ -131,8 +132,8 @@ object AyraIntentClassifier {
         if (!isQuestionForm && hasExplicitBnDraw) {
             return AyraToolIntent.IMAGE
         }
-        val hasImgTerm = Regex("\\b(image|photo|picture|wallpaper|portrait|artwork|illustration)\\b").containsMatchIn(lower) ||
-                lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো")
+        val hasImgTerm = Regex("\\b(image|photo|picture|pic|pics|wallpaper|portrait|artwork|illustration)\\b").containsMatchIn(lower) ||
+                lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো") || lower.contains("পিক")
         val hasImgAction = (lower.contains("draw") || lower.contains("paint") || lower.contains("sketch") ||
                 lower.contains("generate") || lower.contains("render") || lower.contains("create") ||
                 lower.contains("make") || lower.contains("বানাও") || lower.contains("তৈরি") ||
@@ -143,10 +144,10 @@ object AyraIntentClassifier {
 
         // Video Intent
         val hasVidTerm = lower.contains("video") || lower.contains("ভিডিও") || lower.contains("cinematic")
-        val hasVidAction = lower.contains("video edit") || lower.contains("video banano") || lower.contains("ভিডিও বানাও") ||
-                lower.contains("ভিডিও তৈরি") ||
+        val hasVidAction = lower.contains("video edit") || lower.contains("video banano") || lower.contains("video toiri") ||
+                lower.contains("ভিডিও বানাও") || lower.contains("ভিডিও তৈরি") ||
                 (hasVidTerm && (lower.contains("generate") || lower.contains("make") || lower.contains("create") ||
-                    lower.contains("render") || lower.contains("banano") || lower.contains("বানাও") ||
+                    lower.contains("render") || lower.contains("banano") || lower.contains("toiri") || lower.contains("বানাও") ||
                     lower.contains("তৈরি") || lower.contains("collision") || lower.contains("galaxy") || lower.contains("black hole")))
         if (!isQuestionForm && hasVidAction && !lower.contains("video game")) {
             return AyraToolIntent.VIDEO
@@ -175,8 +176,18 @@ object AyraIntentClassifier {
             return AyraToolIntent.MODEL_3D
         }
 
+        // Multi-Layer / Deep / Dark Wiki Intent (natural prompt without tiles or slash prefix)
+        val hasNaturalWiki = Regex("\\b(deep\\s*(?:&|and)?\\s*dark\\s+wiki|deep\\s+wiki|dark\\s+wiki|multi-?layer\\s+wiki|wiki\\s+(?:on|about|for))\\b")
+            .containsMatchIn(lower) || lower.contains("উইকি") || lower.contains("ডিপ উইকি") || lower.contains("ডার্ক উইকি")
+        if (!isQuestionForm && hasNaturalWiki) {
+            return AyraToolIntent.WIKI
+        }
+
         // Deep Research Intent
-        if (lower.contains("deep research") || lower.startsWith("research on ") || lower.contains("গভীর গবেষণা") || lower.contains("research report")) {
+        if (lower.contains("deep research") || lower.startsWith("research on ") || lower.contains("গভীর গবেষণা") ||
+            lower.contains("গবেষণা করো") || lower.contains("গবেষণা কর") || lower.contains("ডিপ রিসার্চ") ||
+            lower.contains("research banano") || lower.contains("research report")
+        ) {
             return AyraToolIntent.DEEP_RESEARCH
         }
 

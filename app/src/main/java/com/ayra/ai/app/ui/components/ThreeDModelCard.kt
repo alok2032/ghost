@@ -336,6 +336,7 @@ fun ThreeDModelCard(
                     kind = selectedKind,
                     customMesh = activeCustomMesh,
                     autoSpin = isAutoSpin,
+                    onWebGlUnavailable = { useWebGlPbr = false },
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -597,6 +598,7 @@ private fun WebGl2PbrViewport(
     kind: Model3dKind,
     customMesh: Model3dMeshCatalog.MeshData?,
     autoSpin: Boolean,
+    onWebGlUnavailable: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val customJson = remember(customMesh) { serializeCustomMeshForWebGl(customMesh) }
@@ -620,6 +622,13 @@ private fun WebGl2PbrViewport(
                     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
                     @Suppress("DEPRECATION")
                     override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = true
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        view?.evaluateJavascript("Boolean(window.__ayraWebGlReady)") { res ->
+                            if (res == "false") {
+                                onWebGlUnavailable()
+                            }
+                        }
+                    }
                 }
                 setBackgroundColor(0xFF050811.toInt())
                 loadDataWithBaseURL("https://local.ayra.render", html, "text/html", "UTF-8", null)
@@ -656,9 +665,11 @@ html,body,canvas{margin:0;padding:0;width:100%;height:100%;background:#050811;ov
 <script>
 const c = document.getElementById('c');
 const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+window.__ayraWebGlReady = !!gl;
 let kind = '${initialKind.name}', customData = $initialCustomJson, autoSpin = true, rotY = 0.5, rotX = 0.35, dragging = false, lx = 0, ly = 0;
-window.setAyraScene = (k, cust, spin) => { kind = k; customData = cust || null; autoSpin = !!spin; buildMesh(k, customData); };
-window.setAyraModel = (k, spin) => { kind = k; customData = null; autoSpin = !!spin; buildMesh(k, null); };
+let vbo = null, nbo = null, prog = null, pLoc = -1, nLoc = -1, mvpLoc = null, nmLoc = null, colLoc = null, vCount = 0, curColor = [0.1, 0.85, 0.95];
+window.setAyraScene = (k, cust, spin) => { kind = k; customData = cust || null; autoSpin = !!spin; if (gl) buildMesh(k, customData); };
+window.setAyraModel = (k, spin) => { kind = k; customData = null; autoSpin = !!spin; if (gl) buildMesh(k, null); };
 c.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
 window.addEventListener('pointerup', () => dragging = false);
 c.addEventListener('pointermove', e => {
@@ -667,13 +678,16 @@ c.addEventListener('pointermove', e => {
   rotX = Math.max(-1.3, Math.min(1.3, rotX + (e.clientY - ly) * 0.012));
   lx = e.clientX; ly = e.clientY;
 });
-if (!gl) { document.getElementById('hud').textContent = 'WebGL unavailable (use Wireframe)'; }
 const vsSrc = 'attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat3 nm;varying vec3 vn;varying vec3 vp;void main(){vn=normalize(nm*n);vp=p;gl_Position=mvp*vec4(p,1.0);}';
 const fsSrc = 'precision mediump float;varying vec3 vn;varying vec3 vp;uniform vec3 col;void main(){vec3 L=normalize(vec3(0.6,0.9,0.7));vec3 V=normalize(vec3(0.0,0.2,2.5)-vp);vec3 H=normalize(L+V);float diff=max(dot(vn,L),0.12);float spec=pow(max(dot(vn,H),0.0),32.0);float rim=pow(1.0-max(dot(vn,V),0.0),2.5);vec3 c=col*diff+vec3(0.75,0.95,1.0)*spec*0.55+vec3(0.55,0.25,1.0)*rim*0.45;gl_FragColor=vec4(c,1.0);}';
 function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;}
-const prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vsSrc));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fsSrc));gl.linkProgram(prog);gl.useProgram(prog);
-const pLoc=gl.getAttribLocation(prog,'p'), nLoc=gl.getAttribLocation(prog,'n'), mvpLoc=gl.getUniformLocation(prog,'mvp'), nmLoc=gl.getUniformLocation(prog,'nm'), colLoc=gl.getUniformLocation(prog,'col');
-let vbo=gl.createBuffer(), nbo=gl.createBuffer(), vCount=0, curColor=[0.1,0.85,0.95];
+if (!gl) {
+  document.getElementById('hud').textContent = 'WebGL unavailable (switching to 3D Canvas)';
+} else {
+  prog=gl.createProgram();gl.attachShader(prog,sh(gl.VERTEX_SHADER,vsSrc));gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,fsSrc));gl.linkProgram(prog);gl.useProgram(prog);
+  pLoc=gl.getAttribLocation(prog,'p'); nLoc=gl.getAttribLocation(prog,'n'); mvpLoc=gl.getUniformLocation(prog,'mvp'); nmLoc=gl.getUniformLocation(prog,'nm'); colLoc=gl.getUniformLocation(prog,'col');
+  vbo=gl.createBuffer(); nbo=gl.createBuffer();
+}
 function addTri(arr,narr,a,b,c){
   const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]], v=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];
   let nx=u[1]*v[2]-u[2]*v[1], ny=u[2]*v[0]-u[0]*v[2], nz=u[0]*v[1]-u[1]*v[0];
@@ -741,8 +755,9 @@ function buildMesh(k,cust){
   gl.bindBuffer(gl.ARRAY_BUFFER,vbo); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(pos),gl.STATIC_DRAW);
   gl.bindBuffer(gl.ARRAY_BUFFER,nbo); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(nor),gl.STATIC_DRAW);
 }
-buildMesh(kind, customData);
+if(gl) { buildMesh(kind, customData); }
 function loop(){
+  if(!gl) return;
   const dpr=window.devicePixelRatio||1, w=c.clientWidth*dpr, h=c.clientHeight*dpr;
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
   gl.viewport(0,0,c.width,c.height);
