@@ -608,6 +608,14 @@ object AyraPreferences {
         getPrefs(context).edit().putBoolean(KEY_SEARCH_GROUNDING_ENABLED, enabled).apply()
     }
 
+    fun isAutoSpeakEnabled(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_AUTO_SPEAK_ENABLED, false)
+    }
+
+    fun setAutoSpeakEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_AUTO_SPEAK_ENABLED, enabled).apply()
+    }
+
     // --- Intelligent Routing Modes ---
     private const val KEY_ROUTING_MODE = "intelligent_routing_mode"
     private const val KEY_FREE_AI_POOL_ENABLED = "free_ai_pool_enabled"
@@ -616,6 +624,7 @@ object AyraPreferences {
     private const val KEY_CRISIS_REGION = "safety_crisis_helpline_region"
     private const val KEY_ONBOARDING_DONE = "ui_onboarding_completed_v1"
     private const val KEY_RAG_EXTERNAL_CONSENT = "sec_rag_external_ai_consent"
+    private const val KEY_AUTO_SPEAK_ENABLED = "voice_auto_speak_enabled"
 
     fun getRoutingMode(context: Context): String {
         val raw = getPrefs(context).getString(KEY_ROUTING_MODE, "auto") ?: "auto"

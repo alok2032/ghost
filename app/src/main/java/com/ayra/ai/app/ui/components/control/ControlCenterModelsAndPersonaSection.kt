@@ -171,13 +171,19 @@ internal fun ControlCenterModelsAndProvidersSection(
     var activationRevision by remember { mutableStateOf(0) }
     val providersEngine = remember(isKeySectionExpanded, activationRevision) { ExternalAiProviders(context) }
     val activeChannels = remember(isKeySectionExpanded, activationRevision) { providersEngine.getActiveChannels() }
+    val reliablyConfiguredChannels = remember(activeChannels, isKeySectionExpanded, activationRevision) {
+        val hasPollinationsKey = AyraPreferences.getPollinationsKey(context).isNotBlank()
+        activeChannels.filter {
+            it.provider != com.ayra.ai.app.ai.providers.AiProviderType.POLLINATIONS_FREE || hasPollinationsKey
+        }
+    }
     val savedCount = remember(isKeySectionExpanded, activationRevision) { providersEngine.getSavedKeyProvidersIgnoringConsent().size }
     val hasConsent = remember(isKeySectionExpanded, activationRevision) { AyraPreferences.hasExternalAiConsent(context) }
     val isLocalOnly = remember(isKeySectionExpanded, activationRevision) { AyraPreferences.isLocalOnlyAiModeEnabled(context) }
     val freePoolOn = remember(isKeySectionExpanded, activationRevision) { AyraPreferences.isFreeAiPoolEnabled(context) }
     val fbReady = remember(isKeySectionExpanded, activationRevision) { com.ayra.ai.app.ai.FirebaseAiEngine.isAvailable(context) }
-    val activeCount = activeChannels.size + if (fbReady) 1 else 0
-    val isMultiAiReady = activeCount > 0
+    val reliableCount = reliablyConfiguredChannels.size + if (fbReady) 1 else 0
+    val isMultiAiReady = reliableCount > 0 || activeChannels.isNotEmpty()
 
     Box(
         modifier = Modifier
@@ -203,7 +209,8 @@ internal fun ControlCenterModelsAndProvidersSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            isMultiAiReady -> "🟢 Auto Best-Answer Ensemble সক্রিয় ($activeCount ইঞ্জিন)"
+                            reliableCount > 0 -> "🟢 Built-in AI ও এনসেম্বল সক্রিয় ($reliableCount ইঞ্জিন)"
+                            activeChannels.isNotEmpty() -> "🟡 কমিউনিটি পুল সক্রিয় (অপশনাল কী সাপোর্ট)"
                             savedCount > 0 && !hasConsent -> "🟠 $savedCount কী সেভ করা আছে • Cloud Consent অন করুন"
                             else -> "⚠️ কোনো AI চ্যানেল সক্রিয় নেই"
                         },
@@ -213,7 +220,7 @@ internal fun ControlCenterModelsAndProvidersSection(
                     )
                     Text(
                         text = when {
-                            isMultiAiReady -> "প্রশ্ন বুঝে উপযুক্ত সব সক্রিয় AI একসাথে কাজ করবে ও সেরা উত্তর বেছে নেবে"
+                            reliableCount > 0 -> "জিরো-কনফিগ Firebase AI, Google Search, Live News ও Multi-Wiki সক্রিয়"
                             savedCount > 0 && !hasConsent -> "নিচের ১-ট্যাপ বাটন চাপলেই আপনার সেভ করা সব AI ও Live Search চালু হবে"
                             else -> "নিচের ১-ট্যাপ বাটনে ক্লিক করলেই সব AI ও Live Search একসাথে চালু হবে"
                         },
@@ -277,14 +284,42 @@ internal fun ControlCenterModelsAndProvidersSection(
         }
     }
 
-    GitHubPluginHubSection(
-        context = context,
-        onUsePluginPrompt = { prompt ->
-            onSelectPrompt(prompt)
-            onDismiss()
-        },
-        onQuickFeedback = onQuickFeedback
-    )
+    var showPluginHub by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(GlassSurfaceDark)
+            .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
+            .clickable { showPluginHub = !showPluginHub }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "🧩 GitHub Plugins & Extensions",
+            color = NeonCyan,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp
+        )
+        Text(
+            text = if (showPluginHub) "Hide ▲" else "Manage ▼",
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+    if (showPluginHub) {
+        GitHubPluginHubSection(
+            context = context,
+            onUsePluginPrompt = { prompt ->
+                onSelectPrompt(prompt)
+                onDismiss()
+            },
+            onQuickFeedback = onQuickFeedback
+        )
+    }
 }
 
 @Composable
@@ -505,6 +540,20 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
         fontSize = 13.sp
     )
 
+    var autoSpeakEnabled by remember { mutableStateOf(AyraPreferences.isAutoSpeakEnabled(context)) }
+    SettingToggleRow(
+        icon = Icons.AutoMirrored.Filled.VolumeUp,
+        title = "Auto-Speak AI Replies (Default OFF)",
+        subtitle = "বন্ধ থাকলে আয়রা উত্তর লিখবে কিন্তু নিজে থেকে স্পিকার অন করবে না; চাইলে বাবলের স্পিকার আইকনে ট্যাপ করে শুনুন",
+        checked = autoSpeakEnabled,
+        onCheckedChange = {
+            autoSpeakEnabled = it
+            AyraPreferences.setAutoSpeakEnabled(context, it)
+            onQuickFeedback(if (it) "🔊 অটো ভয়েস উত্তর চালু হয়েছে" else "🔇 অটো স্পিকার বন্ধ রাখা হলো")
+        },
+        modifier = Modifier.testTag("toggle_auto_speak")
+    )
+
     SettingToggleRow(
         icon = Icons.Default.RecordVoiceOver,
         title = "Dynamic Voice Modulation",
@@ -566,12 +615,32 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
         }
     }
 
-    Text(
-        text = "🎵 Test / Lock Specific Voice Tone (ভয়েস মুড পরীক্ষা বা লক করুন):",
-        color = TextSecondary,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium
-    )
+    var showToneGrid by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(GlassSurfaceDark)
+            .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(10.dp))
+            .clickable { showToneGrid = !showToneGrid }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "🎵 Voice Moods (Test / Lock)",
+            color = TextSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = if (showToneGrid) "Hide ▲" else "10 Moods ▼",
+            color = NeonCyan,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 
     if (selectedSentimentLock != null) {
         Row(
@@ -593,45 +662,47 @@ internal fun ControlCenterVoiceSentimentAndLanguageSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        UserSentiment.entries.chunked(2).forEach { rowSentiments ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowSentiments.forEach { sentiment ->
-                    val isSelected = (selectedSentimentLock == sentiment) || (selectedSentimentLock == null && currentSentiment == sentiment)
-                    val chipColor = Color(sentiment.glowColorHex)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) chipColor.copy(alpha = 0.22f) else GlassSurfaceDark)
-                            .border(1.dp, if (isSelected) chipColor else Color(0x2200FFFF), RoundedCornerShape(10.dp))
-                            .clickable {
-                                onSentimentLockChange(sentiment)
-                                onTestSentimentVoice(sentiment)
-                                onQuickFeedback("${sentiment.emoji} ${sentiment.displayName} লক ও টেস্ট করা হলো!")
-                            }
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(text = sentiment.emoji, fontSize = 14.sp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Column {
-                                    Text(
-                                        text = sentiment.displayName.substringBefore(" &"),
-                                        color = if (isSelected) chipColor else TextPrimary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text("${String.format(Locale.US, "%.2f", sentiment.pitch)}x", color = TextSecondary, fontSize = 9.sp)
+    if (showToneGrid) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            UserSentiment.entries.chunked(2).forEach { rowSentiments ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowSentiments.forEach { sentiment ->
+                        val isSelected = (selectedSentimentLock == sentiment) || (selectedSentimentLock == null && currentSentiment == sentiment)
+                        val chipColor = Color(sentiment.glowColorHex)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) chipColor.copy(alpha = 0.22f) else GlassSurfaceDark)
+                                .border(1.dp, if (isSelected) chipColor else Color(0x2200FFFF), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    onSentimentLockChange(sentiment)
+                                    onTestSentimentVoice(sentiment)
+                                    onQuickFeedback("${sentiment.emoji} ${sentiment.displayName} লক ও টেস্ট করা হলো!")
                                 }
+                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text = sentiment.emoji, fontSize = 14.sp)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Column {
+                                        Text(
+                                            text = sentiment.displayName.substringBefore(" &"),
+                                            color = if (isSelected) chipColor else TextPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text("${String.format(Locale.US, "%.2f", sentiment.pitch)}x", color = TextSecondary, fontSize = 9.sp)
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Test", tint = if (isSelected) chipColor else TextSecondary, modifier = Modifier.size(14.dp))
                             }
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Test", tint = if (isSelected) chipColor else TextSecondary, modifier = Modifier.size(14.dp))
                         }
                     }
                 }

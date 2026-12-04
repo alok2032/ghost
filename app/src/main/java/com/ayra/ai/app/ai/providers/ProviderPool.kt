@@ -267,8 +267,15 @@ class ProviderPool @JvmOverloads constructor(
                 return@supervisorScope
             }
 
+            val hasKeyedPollinations = context?.let { AyraPreferences.getPollinationsKey(it).isNotBlank() } == true
+            val reliableRoutedChannels = routedChannels.filter {
+                it.provider != AiProviderType.POLLINATIONS_FREE || hasKeyedPollinations || externalProviders.isTestHarnessMode
+            }
             val targetMax = if (effectiveRequest.mode == ProviderPoolMode.BEST) 10 else 8
-            val ensembleChannels = selectDiverseEnsembleChannels(routedChannels, maxCount = targetMax)
+            val ensembleChannels = selectDiverseEnsembleChannels(
+                if (reliableRoutedChannels.isNotEmpty() || isFirebaseAiReady) reliableRoutedChannels else routedChannels,
+                maxCount = targetMax
+            )
             val totalEnsembleWorkers = ensembleChannels.size + if (isFirebaseAiReady) 1 else 0
             if (totalEnsembleWorkers >= 2) {
                 ProviderEnsembleExecutor.executeMultiAiEnsemble(
@@ -476,7 +483,14 @@ class ProviderPool @JvmOverloads constructor(
 
         if (firebaseCanHandlePrimary && tryFirebaseAiLogic()) return
 
+        var trippedKeylessPollinations = false
         for (channel in candidateList) {
+            if (trippedKeylessPollinations && channel.provider == AiProviderType.POLLINATIONS_FREE) {
+                continue
+            }
+            if (!circuitBreaker.canExecute(channel.provider) || !circuitBreaker.canExecuteChannel(channel.id)) {
+                continue
+            }
             val modelId = if (request.preferredProvider == channel.provider && !request.preferredModelId.isNullOrBlank()) {
                 request.preferredModelId
             } else channel.modelId
@@ -526,6 +540,18 @@ class ProviderPool @JvmOverloads constructor(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        val hasPollinationsKey = context?.let { AyraPreferences.getPollinationsKey(it).isNotBlank() } == true
+                        val isKeylessPollinationsUnauth = channel.provider == AiProviderType.POLLINATIONS_FREE &&
+                            !hasPollinationsKey &&
+                            e is ProviderError.Unauthorized
+                        if (isKeylessPollinationsUnauth) {
+                            circuitBreaker.tripProviderOpen(AiProviderType.POLLINATIONS_FREE)
+                            trippedKeylessPollinations = true
+                            if (lastError == null || (!triedFirebaseAi && lastError !is AyraError.SecurityPolicyBlocked)) {
+                                lastError = ProviderRoutingSupport.mapExceptionToAyraError(context, channel.provider, e)
+                            }
+                            break
+                        }
                         val mappedError = ProviderRoutingSupport.mapExceptionToAyraError(context, channel.provider, e)
                         if (lastError !is AyraError.SecurityPolicyBlocked || mappedError is AyraError.SecurityPolicyBlocked) {
                             lastError = mappedError

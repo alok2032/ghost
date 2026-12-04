@@ -864,20 +864,32 @@ class DeviceAutomationController(private val context: Context) {
         }
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        val loc: Location? = try {
-            lm?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-        } catch (e: Exception) {
-            null
+        val providers = buildList {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
         }
+        val loc: Location? = providers.mapNotNull { provider ->
+            try {
+                lm?.getLastKnownLocation(provider)
+            } catch (e: Exception) {
+                null
+            }
+        }.maxByOrNull { it.time }
 
         return if (loc != null) {
-            val locStr = "Latitude: ${loc.latitude}, Longitude: ${loc.longitude} (Accuracy: ±${loc.accuracy.toInt()}m)"
+            val lat = loc.latitude
+            val lon = loc.longitude
+            val mapUrl = "https://maps.google.com/?q=$lat,$lon"
+            val locStr = "Latitude: $lat, Longitude: $lon (Accuracy: ±${loc.accuracy.toInt()}m)"
             AutomationResult(
                 executed = true,
-                feedbackMessage = "📍 Your current device location: $locStr\nআপনি বর্তমানে এই কোঅর্ডিনেটসে অবস্থান করছেন।",
+                feedbackMessage = "📍 Your current device location: $locStr\n🗺️ [Open in Google Maps]($mapUrl)\nআপনি বর্তমানে এই কোঅর্ডিনেটসে অবস্থান করছেন।",
                 actionType = "LOCATION",
-                extraData = "${loc.latitude},${loc.longitude}"
+                extraData = "$lat,$lon"
             )
         } else {
             AutomationResult(

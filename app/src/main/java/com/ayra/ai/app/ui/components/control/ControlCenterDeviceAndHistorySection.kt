@@ -48,6 +48,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -316,59 +320,80 @@ internal fun ControlCenterInstantControlsSection(
         )
     }
 
-    Text(
-        text = "📱 Quick App Launcher / ফোন অ্যাপ লঞ্চার",
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = NeonCyan,
-        fontSize = 12.sp
-    )
+    var showAppLauncher by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(GlassSurfaceDark)
+            .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(10.dp))
+            .clickable { showAppLauncher = !showAppLauncher }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "📱 Quick App Launcher / ফোন অ্যাপ লঞ্চার",
+            color = NeonCyan,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp
+        )
+        Text(
+            text = if (showAppLauncher) "Hide ▲" else "8 Apps ▼",
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
 
-    val popularApps = listOf(
-        Triple("YouTube", "▶️", "youtube"),
-        Triple("WhatsApp", "💬", "whatsapp"),
-        Triple("Facebook", "📘", "facebook"),
-        Triple("Instagram", "📷", "instagram"),
-        Triple("Spotify", "🎵", "spotify"),
-        Triple("Chrome", "🌐", "chrome"),
-        Triple("Maps", "🗺️", "maps"),
-        Triple("Settings", "⚙️", "settings")
-    )
+    if (showAppLauncher) {
+        val popularApps = listOf(
+            Triple("YouTube", "▶️", "youtube"),
+            Triple("WhatsApp", "💬", "whatsapp"),
+            Triple("Facebook", "📘", "facebook"),
+            Triple("Instagram", "📷", "instagram"),
+            Triple("Spotify", "🎵", "spotify"),
+            Triple("Chrome", "🌐", "chrome"),
+            Triple("Maps", "🗺️", "maps"),
+            Triple("Settings", "⚙️", "settings")
+        )
 
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        popularApps.chunked(4).forEach { rowApps ->
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowApps.forEach { (appName, emoji, commandKey) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 70.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF131B2E))
-                            .border(1.dp, Color(0x3300FFFF), RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (commandKey == "settings") {
-                                    automationController.openSettings()
-                                    onQuickFeedback("⚙️ Opening Settings...")
-                                } else {
-                                    automationController.tryExecuteAutomation("open $commandKey")
-                                    onQuickFeedback("🚀 Opening $appName...")
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            popularApps.chunked(4).forEach { rowApps ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowApps.forEach { (appName, emoji, commandKey) ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 70.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF131B2E))
+                                .border(1.dp, Color(0x3300FFFF), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    if (commandKey == "settings") {
+                                        automationController.openSettings()
+                                        onQuickFeedback("⚙️ Opening Settings...")
+                                    } else {
+                                        automationController.tryExecuteAutomation("open $commandKey")
+                                        onQuickFeedback("🚀 Opening $appName...")
+                                    }
                                 }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Text(text = emoji, fontSize = 22.sp)
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = appName,
+                                    color = TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center
+                                )
                             }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                            Text(text = emoji, fontSize = 22.sp)
-                            Spacer(modifier = Modifier.height(3.dp))
-                            Text(
-                                text = appName,
-                                color = TextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center
-                            )
                         }
                     }
                 }
@@ -423,13 +448,18 @@ internal fun ControlCenterScheduledRoutinesSection(
     onOpenExactAlarmSettings: () -> Unit,
     onDeleteScheduledTask: (Long) -> Unit
 ) {
+    var showRoutines by remember(scheduledTasks.size) { mutableStateOf(scheduledTasks.isNotEmpty()) }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable { showRoutines = !showRoutines }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = "⏰ Autonomous Scheduled Routines (${scheduledTasks.size})",
+            text = "⏰ Scheduled Routines (${scheduledTasks.size})",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = NeonCyan,
@@ -437,9 +467,9 @@ internal fun ControlCenterScheduledRoutinesSection(
             modifier = Modifier.weight(1f).padding(end = 8.dp)
         )
         Text(
-            text = if (canScheduleExactAlarms) "AlarmManager RTC (Exact)" else "AlarmManager (Inexact Fallback)",
-            color = if (canScheduleExactAlarms) NeonGreen else NeonRose,
-            fontSize = 10.sp,
+            text = if (showRoutines) "Hide ▲" else "Show ▼",
+            color = TextSecondary,
+            fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -476,69 +506,71 @@ internal fun ControlCenterScheduledRoutinesSection(
         }
     }
 
-    if (scheduledTasks.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(GlassSurfaceDark)
-                .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
-                .padding(12.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("কোনো অ্যাক্টিভ শিডিউল নেই।", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text(
-                    text = "💡 আপনি সরাসরি বলতে বা টাইপ করতে পারেন: \"রাত ১২টায় রাহুলকে হোয়াটসঅ্যাপে শুভ জন্মদিন উইশ করো\" — নির্ধারিত সময়ে AlarmManager অ্যালার্ম বাজিয়ে মেসেজ রিভিউ ও পাঠানোর নোটিফিকেশন দেখাবে।",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp
-                )
-            }
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            scheduledTasks.forEach { task ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GlassSurfaceDark)
-                        .border(
-                            1.dp,
-                            if (task.status == "PENDING") NeonCyan.copy(alpha = 0.6f) else NeonGreen.copy(alpha = 0.6f),
-                            RoundedCornerShape(12.dp)
-                        )
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Schedule,
-                        contentDescription = null,
-                        tint = if (task.status == "PENDING") NeonCyan else NeonGreen,
-                        modifier = Modifier.size(22.dp)
+    if (showRoutines) {
+        if (scheduledTasks.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GlassSurfaceDark)
+                    .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("কোনো অ্যাক্টিভ শিডিউল নেই।", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "💡 আপনি সরাসরি বলতে বা টাইপ করতে পারেন: \"রাত ১২টায় রাহুলকে হোয়াটসঅ্যাপে শুভ জন্মদিন উইশ করো\" — নির্ধারিত সময়ে AlarmManager অ্যালার্ম বাজিয়ে মেসেজ রিভিউ ও পাঠানোর নোটিফিকেশন দেখাবে।",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(task.title, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFF1E293B))
-                                    .padding(horizontal = 4.dp, vertical = 1.dp)
-                            ) {
-                                Text(task.targetApp, color = NeonCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        Text(
-                            text = "সময়: ${task.formattedTime} • স্ট্যাটাস: ${task.status}",
-                            color = if (task.status == "PENDING") NeonCyan else NeonGreen,
-                            fontSize = 10.5.sp
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                scheduledTasks.forEach { task ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(GlassSurfaceDark)
+                            .border(
+                                1.dp,
+                                if (task.status == "PENDING") NeonCyan.copy(alpha = 0.6f) else NeonGreen.copy(alpha = 0.6f),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = if (task.status == "PENDING") NeonCyan else NeonGreen,
+                            modifier = Modifier.size(22.dp)
                         )
-                        Text(task.messageText, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
-                    }
-                    IconButton(onClick = { onDeleteScheduledTask(task.id) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Delete, contentDescription = "Cancel Task", tint = NeonRose, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(task.title, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFF1E293B))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                ) {
+                                    Text(task.targetApp, color = NeonCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Text(
+                                text = "সময়: ${task.formattedTime} • স্ট্যাটাস: ${task.status}",
+                                color = if (task.status == "PENDING") NeonCyan else NeonGreen,
+                                fontSize = 10.5.sp
+                            )
+                            Text(task.messageText, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                        }
+                        IconButton(onClick = { onDeleteScheduledTask(task.id) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "Cancel Task", tint = NeonRose, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -552,8 +584,13 @@ internal fun ControlCenterPromptHistorySection(
     onSelectPrompt: (String) -> Unit,
     onCopyPrompt: (String) -> Unit
 ) {
+    var showPromptHistory by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable { showPromptHistory = !showPromptHistory }
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -564,44 +601,49 @@ internal fun ControlCenterPromptHistorySection(
             color = NeonCyan,
             fontSize = 13.sp
         )
-        if (userMessages.isNotEmpty()) {
-            Text("Tap to re-run", color = TextSecondary, fontSize = 10.sp)
-        }
+        Text(
+            text = if (showPromptHistory) "Hide ▲" else "Show ▼",
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 
-    if (userMessages.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(GlassSurfaceDark)
-                .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
-                .padding(12.dp)
-        ) {
-            Text("এখনো কোনো অতীত প্রশ্ন বা প্রম্পট সেভ করা নেই।", color = TextSecondary, fontSize = 11.sp)
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            userMessages.takeLast(8).reversed().forEach { msg ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(GlassSurfaceDark)
-                        .border(0.8.dp, Color(0x1F00FFFF), RoundedCornerShape(10.dp))
-                        .clickable { onSelectPrompt(msg.content) }
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(msg.content, color = TextPrimary, fontSize = 11.5.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { onCopyPrompt(msg.content) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "Copy prompt", tint = TextSecondary, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(onClick = { onSelectPrompt(msg.content) }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Re-run prompt", tint = NeonGreen, modifier = Modifier.size(18.dp))
+    if (showPromptHistory) {
+        if (userMessages.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(GlassSurfaceDark)
+                    .border(1.dp, Color(0x2200FFFF), RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Text("এখনো কোনো অতীত প্রশ্ন বা প্রম্পট সেভ করা নেই।", color = TextSecondary, fontSize = 11.sp)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                userMessages.takeLast(8).reversed().forEach { msg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(GlassSurfaceDark)
+                            .border(0.8.dp, Color(0x1F00FFFF), RoundedCornerShape(10.dp))
+                            .clickable { onSelectPrompt(msg.content) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(msg.content, color = TextPrimary, fontSize = 11.5.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onCopyPrompt(msg.content) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy prompt", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        }
+                        IconButton(onClick = { onSelectPrompt(msg.content) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Re-run prompt", tint = NeonGreen, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -690,10 +732,11 @@ internal fun SettingToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(GlassSurfaceDark)

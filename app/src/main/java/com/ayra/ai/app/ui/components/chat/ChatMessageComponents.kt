@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -56,6 +57,7 @@ import com.ayra.ai.app.security.AndroidHardeningHelper
 import com.ayra.ai.app.ui.components.CyberTerminalCard
 import com.ayra.ai.app.ui.components.GitHubPluginCard
 import com.ayra.ai.app.ui.components.PdfDocumentDownloadCard
+import com.ayra.ai.app.ui.components.RichMarkdownView
 import com.ayra.ai.app.ui.components.SongPlayerCard
 import com.ayra.ai.app.ui.components.ThreeDModelCard
 import com.ayra.ai.app.ui.components.VideoPlayerCard
@@ -287,7 +289,14 @@ internal fun GlassMessageBubble(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(Icons.Default.Edit, contentDescription = "Edit Question / প্রশ্ন এডিট", tint = NeonCyan, modifier = Modifier.size(13.dp))
-                            Text("Edit Question / প্রশ্ন এডিট", color = NeonCyan, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "Edit / এডিট",
+                                color = NeonCyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 } else {
@@ -453,86 +462,9 @@ fun MarkdownCodeContentView(
     content: String,
     onCopyCode: (String) -> Unit
 ) {
-    if (!content.contains("```")) {
-        Text(text = content, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontSize = 14.5.sp, lineHeight = 22.sp)
-        return
-    }
-
-    val parts = remember(content) {
-        val list = mutableListOf<Pair<Boolean, String>>()
-        val regex = Regex("```([a-zA-Z0-9_+-]*)\n?([\\s\\S]*?)```")
-        var lastIndex = 0
-        regex.findAll(content).forEach { match ->
-            if (match.range.first > lastIndex) {
-                val textChunk = content.substring(lastIndex, match.range.first).trim()
-                if (textChunk.isNotBlank()) list.add(false to textChunk)
-            }
-            val lang = match.groupValues[1].ifBlank { "code" }
-            val codeBody = match.groupValues[2]
-            list.add(true to "$lang\n$codeBody")
-            lastIndex = match.range.last + 1
-        }
-        if (lastIndex < content.length) {
-            val trailingText = content.substring(lastIndex).trim()
-            if (trailingText.isNotBlank()) list.add(false to trailingText)
-        }
-        list
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        parts.forEach { (isCode, partContent) ->
-            if (!isCode) {
-                Text(text = partContent, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontSize = 14.5.sp, lineHeight = 22.sp)
-            } else {
-                val firstLineBreak = partContent.indexOf('\n')
-                val langTag = if (firstLineBreak != -1) partContent.substring(0, firstLineBreak).trim() else "code"
-                val rawCode = if (firstLineBreak != -1) partContent.substring(firstLineBreak + 1) else partContent
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF090D18))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFF111827)).padding(horizontal = 12.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Default.Code, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
-                                Text(langTag.uppercase(), color = NeonCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0xFF1E293B))
-                                    .clickable { onCopyCode(rawCode) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy Code", tint = TextPrimary, modifier = Modifier.size(13.dp))
-                                Text("Copy Code", color = TextPrimary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        val scrollState = rememberScrollState()
-                        Box(modifier = Modifier.fillMaxWidth().padding(12.dp).horizontalScroll(scrollState)) {
-                            Text(
-                                text = rawCode,
-                                color = Color(0xFFE2E8F0),
-                                fontSize = 12.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
+    RichMarkdownView(
+        content = content,
+        onCopyCode = onCopyCode,
+        modifier = Modifier.fillMaxWidth()
+    )
 }

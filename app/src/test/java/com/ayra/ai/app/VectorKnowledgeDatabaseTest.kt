@@ -13,6 +13,9 @@ import com.ayra.ai.app.ai.rag.LocalVectorEmbedder
 import com.ayra.ai.app.ai.rag.VectorKnowledgeRepository
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -567,6 +570,32 @@ class VectorKnowledgeDatabaseTest {
         assertTrue(offlineResult.usedOfflineVectorCache)
         assertFalse(offlineResult.wikiResult.isFromLiveNetwork)
         assertTrue(offlineResult.wikiResult.darkWebTech.contains("Curve25519"))
+        db.close()
+    }
+
+    @Test
+    fun highLoadConcurrentVectorSearchesReturnConsistentOfflineHits() = runBlocking {
+        val db = openDiskDb()
+        val repo = VectorKnowledgeRepository(db.vectorKnowledgeDao(), context)
+        repo.ensureSeeded()
+
+        val queries = listOf(
+            "Tor v3 onion Ed25519",
+            "I2P Garlic Routing Architecture",
+            "NIST Post-Quantum Cryptography ML-KEM",
+            "Transformer Self-Attention Hybrid Vector RAG"
+        )
+        val tasks = (0 until 100).map { i ->
+            async(Dispatchers.IO) {
+                val q = queries[i % queries.size]
+                val hits = repo.search(query = q, topK = 3, minScore = 0.12)
+                assertTrue("Concurrent vector query '$q' should return hits", hits.isNotEmpty())
+                hits.size
+            }
+        }
+        val counts = tasks.awaitAll()
+        assertEquals(100, counts.size)
+        assertTrue(counts.all { it > 0 })
         db.close()
     }
 }

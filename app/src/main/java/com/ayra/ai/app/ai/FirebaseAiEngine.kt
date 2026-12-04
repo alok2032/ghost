@@ -15,13 +15,16 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AspectRatio
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.GenerationConfig
 import com.google.firebase.ai.type.ImageConfig
 import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.ImageSize
 import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.Tool
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -170,6 +173,16 @@ class FirebaseAiEngine(private val context: Context?) {
         }
     }
 
+    private fun buildTextGenerationConfig(candidateModel: String): GenerationConfig? {
+        if (candidateModel.startsWith("gemma", ignoreCase = true)) return null
+        val level = if (candidateModel == MODEL_FAST_LITE) ThinkingLevel.MINIMAL else ThinkingLevel.LOW
+        return generationConfig {
+            thinkingConfig = thinkingConfig {
+                thinkingLevel = level
+            }
+        }
+    }
+
     suspend fun runStartupSelfTest(appContext: Context): FirebaseSelfTestResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
         if (!NetworkConnectivityManager.isValidatedInternetAvailable(appContext)) {
@@ -280,10 +293,11 @@ class FirebaseAiEngine(private val context: Context?) {
                 val startMs = System.currentTimeMillis()
                 val attemptTimeout = if (useSearch) UNARY_SEARCH_TIMEOUT_MS else TEXT_TIMEOUT_MS
                 try {
-                    val text = withTimeout(attemptTimeout) {
+                    val response = withTimeout(attemptTimeout) {
                         val tools = if (useSearch) listOf(Tool.googleSearch()) else null
                         val model = aiClient.generativeModel(
                             modelName = candidateModel,
+                            generationConfig = buildTextGenerationConfig(candidateModel),
                             systemInstruction = if (systemPrompt.isNotBlank()) content { text(systemPrompt) } else null,
                             tools = tools
                         )
@@ -293,12 +307,15 @@ class FirebaseAiEngine(private val context: Context?) {
                                 image(bitmap)
                             }
                         }
-                        model.generateContent(inputContent).text?.trim().orEmpty()
+                        model.generateContent(inputContent)
                     }
+                    val rawText = response.text?.trim().orEmpty()
                     val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                    if (text.isNotBlank()) {
+                    if (rawText.isNotBlank()) {
+                        val sourcesSuffix = formatGroundingSourcesBlock(response, existingText = rawText)
+                        val finalText = if (sourcesSuffix.isNotBlank()) "$rawText$sourcesSuffix" else rawText
                         AiUsageTracker.recordCall(context, AiProviderType.GEMINI, true, elapsed)
-                        return@withContext FirebaseTextResult(text = text, error = null)
+                        return@withContext FirebaseTextResult(text = finalText, error = null)
                     }
                 } catch (e: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
@@ -324,6 +341,31 @@ class FirebaseAiEngine(private val context: Context?) {
         FirebaseTextResult(text = "", error = lastError)
     }
 
+    private fun formatGroundingSourcesBlock(
+        response: com.google.firebase.ai.type.GenerateContentResponse?,
+        existingText: String
+    ): String {
+        val metadata = response?.candidates?.firstOrNull()?.groundingMetadata ?: return ""
+        val webChunks = metadata.groundingChunks
+            .mapNotNull { it.web }
+            .filter { !it.uri.isNullOrBlank() && (it.uri!!.startsWith("https://") || it.uri!!.startsWith("http://")) }
+            .distinctBy { it.uri }
+            .take(5)
+        if (webChunks.isEmpty()) return ""
+        // Skip duplicate block if model or wiki context already included clickable links for these URLs
+        if (webChunks.all { existingText.contains(it.uri!!, ignoreCase = true) }) return ""
+        return buildString {
+            append("\n\n### 🌐 Verified Live Web Sources\n")
+            webChunks.forEach { web ->
+                val uri = web.uri!!.trim()
+                val title = web.title?.trim()?.takeIf { it.isNotBlank() }
+                    ?: web.domain?.trim()?.takeIf { it.isNotBlank() }
+                    ?: uri
+                append("• [").append(title.replace("[", "(").replace("]", ")")).append("](").append(uri).append(")\n")
+            }
+        }.trimEnd()
+    }
+
     fun streamText(
         prompt: String,
         systemPrompt: String = "",
@@ -347,6 +389,7 @@ class FirebaseAiEngine(private val context: Context?) {
             val tools = if (useSearch) listOf(Tool.googleSearch()) else null
             val model = aiClient.generativeModel(
                 modelName = candidateModel,
+                generationConfig = buildTextGenerationConfig(candidateModel),
                 systemInstruction = if (systemPrompt.isNotBlank()) content { text(systemPrompt) } else null,
                 tools = tools
             )
@@ -357,15 +400,25 @@ class FirebaseAiEngine(private val context: Context?) {
                 }
             }
             var emittedAny = false
+            val streamedSoFar = StringBuilder()
+            var lastChunkResponse: com.google.firebase.ai.type.GenerateContentResponse? = null
             val attemptTimeout = if (useSearch) STREAM_SEARCH_TIMEOUT_MS else TEXT_TIMEOUT_MS
             withTimeout(attemptTimeout) {
                 model.generateContentStream(inputContent).collect { chunk ->
+                    lastChunkResponse = chunk
                     val txt = chunk.text
                     if (!txt.isNullOrEmpty()) {
                         emittedAny = true
                         emittedAnyChunkGlobally = true
+                        streamedSoFar.append(txt)
                         emit(txt)
                     }
+                }
+            }
+            if (emittedAny && useSearch) {
+                val sourcesSuffix = formatGroundingSourcesBlock(lastChunkResponse, existingText = streamedSoFar.toString())
+                if (sourcesSuffix.isNotBlank()) {
+                    emit(sourcesSuffix)
                 }
             }
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -420,6 +473,7 @@ class FirebaseAiEngine(private val context: Context?) {
             try {
                 val fallbackModel = aiClient.generativeModel(
                     modelName = MODEL_FLASH,
+                    generationConfig = buildTextGenerationConfig(MODEL_FLASH),
                     systemInstruction = if (systemPrompt.isNotBlank()) content { text(systemPrompt) } else null
                 )
                 val unaryInput = content {

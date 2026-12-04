@@ -19,6 +19,9 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
+import java.io.StringReader
 import java.net.URLEncoder
 import java.util.LinkedHashMap
 import java.util.Locale
@@ -42,6 +45,7 @@ object AutonomousKnowledgeEngine {
     @Immutable
     data class WikiLayerResult(
         val topic: String,
+        val liveNews: String = "",
         val surfaceWiki: String = "",
         val wikidataEntities: String = "",
         val ddgInstant: String = "",
@@ -54,6 +58,7 @@ object AutonomousKnowledgeEngine {
         val isFromLiveNetwork: Boolean = false
     ) {
         fun hasAnyContent(): Boolean = listOf(
+            liveNews,
             surfaceWiki,
             wikidataEntities,
             ddgInstant,
@@ -65,6 +70,9 @@ object AutonomousKnowledgeEngine {
         ).any { it.isNotBlank() }
 
         fun toFormattedMarkdown(): String = buildString {
+            if (liveNews.isNotBlank()) {
+                append("### [LIVE NEWS & CURRENT EVENTS]\n").append(liveNews).append("\n\n")
+            }
             val surface = listOf(surfaceWiki, wikidataEntities, ddgInstant).filter { it.isNotBlank() }.joinToString("\n\n")
             if (surface.isNotBlank()) {
                 append("### [SURFACE WIKI — WIKIPEDIA / WIKIDATA / DDG]\n").append(surface).append("\n\n")
@@ -105,8 +113,10 @@ object AutonomousKnowledgeEngine {
     }
     private val CVE_ID_REGEX = Regex("CVE-\\d{4}-\\d{4,7}", RegexOption.IGNORE_CASE)
 
-    private val STOP_WORDS_EN_REGEX = Regex("(?i)^(why does|why is|why do|what is|what are|how does|how to|who is|where is|when did|explain|tell me about|meaning of|definition of)\\s+")
-    private val STOP_WORDS_BN_REGEX = Regex("\\b(কেন|কীভাবে|কিভাবে|কোথায়|কখন|কেমন|কার|কোনটি|কী|কি|বলুন|বলো তো|বলো|সম্পর্কে|জানাও|ব্যাখ্যা করো|দেখা যায়|দেখায়|হয়|হলো|কাকে বলে|অর্থ কি|নাম কি|কারণে)\\b")
+    private val STOP_WORDS_EN_REGEX = Regex("(?i)^(why does|why is|why do|what is|what are|what was|how does|how to|who is|who are|who was|where is|when did|explain|tell me about|tell me|meaning of|definition of)\\s+")
+    private val TEMPORAL_NOISE_EN_REGEX = Regex("(?i)\\b(at present|right now|currently|nowadays|please|currently holding)\\b")
+    private val EN_FILLER_WORDS = setOf("the", "a", "an", "is", "are", "was", "were", "of", "in", "on", "at", "for", "to", "about", "present")
+    private val STOP_WORDS_BN_REGEX = Regex("\\b(কেন|কীভাবে|কিভাবে|কোথায়|কখন|কেমন|কার|কোনটি|কী|কি|বলুন|বলো তো|বলো|সম্পর্কে|জানাও|ব্যাখ্যা করো|দেখা যায়|দেখায়|হয়|হলো|কাকে বলে|অর্থ কি|নাম কি|কারণে|বর্তমানে|এখন)\\b")
     private val PUNCTUATION_REGEX = Regex("[?।!.,:;]")
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val MATH_REGEX = Regex("^(\\d+(?:\\.\\d+)?)\\s*([+\\-*/xX×÷^%]|যোগ|বিয়োগ|গুণ|ভাগ)\\s*(\\d+(?:\\.\\d+)?)$")
@@ -179,6 +189,14 @@ object AutonomousKnowledgeEngine {
 
         val isDarkOrDeep = GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(cleanPrompt)
         val wantsDeepAcademic = isDarkOrDeep || isAcademicOrTechnicalQuery(cleanPrompt)
+        val wantsLiveNews = isTimeSensitive || isNewsOrEventQuery(cleanPrompt)
+
+        val newsDeferred = async(Dispatchers.IO) {
+            if (!wantsLiveNews) return@async ""
+            withTimeoutOrNull(2600L) {
+                fetchLiveNewsAndCurrentEvents(topic.ifBlank { cleanPrompt }, isBengali, httpClient).first
+            } ?: ""
+        }
 
         val wikiDeferred = async(Dispatchers.IO) {
             withTimeoutOrNull(2400L) {
@@ -216,12 +234,22 @@ object AutonomousKnowledgeEngine {
             } else ""
         }
 
+        val newsText = newsDeferred.await()
         val wikiText = wikiDeferred.await()
         val ddgText = ddgDeferred.await()
         val academicText = deepAcademicDeferred.await()
         val darkTechText = darkTechDeferred.await()
 
         val assembled = buildString {
+            if (newsText.isNotBlank()) {
+                val guardedNews = com.ayra.ai.app.security.AiToolSecurityGuard.inspectAndWrapUntrustedData(
+                    context = null,
+                    sourceLabel = "live_news_google_hn",
+                    rawContent = newsText.take(1500)
+                ).wrappedUntrustedContent
+                append("### [LIVE NEWS & CURRENT EVENTS — GOOGLE NEWS / HACKERNEWS]\n")
+                append(guardedNews).append("\n\n")
+            }
             if (wikiText.isNotBlank()) {
                 append("### [SURFACE WIKI — WIKIPEDIA]\n")
                 append(wikiText.take(1200)).append("\n\n")
@@ -344,6 +372,8 @@ object AutonomousKnowledgeEngine {
     ): WikiLayerResult = supervisorScope {
         val cleanPrompt = prompt.trim()
         val topic = extractTopicKeyword(cleanPrompt).ifBlank { cleanPrompt }
+        val isTimeSensitive = com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(cleanPrompt)
+        val wantsLiveNews = layerFilter == "LIVE_NEWS" || (layerFilter == null && (isTimeSensitive || isNewsOrEventQuery(cleanPrompt) || forceAllLayers))
         val isDarkOrDeep = forceAllLayers || GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(cleanPrompt)
         val wantsDeepAcademic = forceAllLayers || isDarkOrDeep || isAcademicOrTechnicalQuery(cleanPrompt)
         val wantSurface = layerFilter == null || layerFilter == "SURFACE_WIKI"
@@ -351,6 +381,11 @@ object AutonomousKnowledgeEngine {
         val wantDark = layerFilter == null || layerFilter == "DARK_WEB"
         val cveMatch = CVE_ID_REGEX.find(cleanPrompt)?.value?.uppercase(Locale.ROOT)
 
+        val newsDef = async(Dispatchers.IO) {
+            if (!wantsLiveNews) return@async Pair("", emptyList<WikiCitation>())
+            withTimeoutOrNull(2500L) { fetchLiveNewsAndCurrentEvents(topic, isBengali, httpClient) }
+                ?: Pair("", emptyList())
+        }
         val wikiDef = async(Dispatchers.IO) {
             if (!wantSurface) return@async ""
             withTimeoutOrNull(2000L) { queryLiveWebKnowledge(cleanPrompt, isBengali, httpClient, wikipediaBaseUrl) } ?: ""
@@ -395,6 +430,7 @@ object AutonomousKnowledgeEngine {
             GlobalWebKnowledgeGateway.synthesizeGlobalNetworkKnowledge(cleanPrompt, isBengali, isGfMode = false)
         }
 
+        val (liveNews, liveNewsCits) = newsDef.await()
         val surfaceWiki = wikiDef.await()
         val (wikidataEntities, wikidataCits) = wikidataDef.await()
         val ddgInstant = ddgDef.await()
@@ -405,6 +441,7 @@ object AutonomousKnowledgeEngine {
         val darkWebTech = darkTechDef.await()
 
         val citations = buildList {
+            addAll(liveNewsCits)
             if (surfaceWiki.isNotBlank()) {
                 val lang = if (isBengali) "bn" else "en"
                 add(WikiCitation("Wikipedia: $topic", "https://$lang.wikipedia.org/wiki/${URLEncoder.encode(topic.replace(" ", "_"), "UTF-8")}", "Surface Wiki"))
@@ -418,11 +455,12 @@ object AutonomousKnowledgeEngine {
             if (onionCit != null) add(onionCit)
         }
 
-        val liveHit = listOf(surfaceWiki, wikidataEntities, ddgInstant, deepAcademic, pubmedArticles, cveIntel, liveTorNetwork)
+        val liveHit = listOf(liveNews, surfaceWiki, wikidataEntities, ddgInstant, deepAcademic, pubmedArticles, cveIntel, liveTorNetwork)
             .any { it.isNotBlank() }
 
         WikiLayerResult(
             topic = topic,
+            liveNews = liveNews,
             surfaceWiki = surfaceWiki,
             wikidataEntities = wikidataEntities,
             ddgInstant = ddgInstant,
@@ -434,6 +472,178 @@ object AutonomousKnowledgeEngine {
             citations = citations,
             isFromLiveNetwork = liveHit
         )
+    }
+
+    internal fun isNewsOrEventQuery(prompt: String): Boolean {
+        val lower = prompt.lowercase(Locale.ROOT)
+        val cues = listOf(
+            "news", "headline", "breaking", "live", "today", "latest", "recent",
+            "update", "release", "election", "score", "match", "price", "crypto", "stock",
+            "hacker news", "tech news", "world news", "khobor", "ajke", "samprotik",
+            "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক", "আজকের", "খেলা", "স্কোর", "আপডেট"
+        )
+        return cues.any { lower.contains(it) }
+    }
+
+    internal fun fetchLiveNewsAndCurrentEvents(
+        query: String,
+        isBengali: Boolean,
+        httpClient: OkHttpClient = ExternalAiProviders.sharedFastWebClient,
+        googleNewsBaseUrlOverride: String? = null,
+        hnBaseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        val (gnText, gnCits) = fetchGoogleNewsRss(query, isBengali, httpClient, googleNewsBaseUrlOverride)
+        val (hnText, hnCits) = fetchHackerNewsAlgolia(query, httpClient, hnBaseUrlOverride)
+        val combinedText = listOf(gnText, hnText).filter { it.isNotBlank() }.joinToString("\n\n")
+        return Pair(combinedText, gnCits + hnCits)
+    }
+
+    internal fun fetchGoogleNewsRss(
+        query: String,
+        isBengali: Boolean,
+        httpClient: OkHttpClient,
+        baseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        return try {
+            val cleanQuery = query.trim().ifBlank { if (isBengali) "Bangladesh World News" else "Top World News" }
+            val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+            val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                ?: "https://news.google.com/"
+            val localeParams = if (isBengali) "hl=bn&gl=BD&ceid=BD:bn" else "hl=en-US&gl=US&ceid=US:en"
+            val url = "${base}rss/search?q=$encoded&$localeParams"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/rss+xml, application/xml, text/xml")
+                .get()
+                .build()
+
+            executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
+                if (!resp.isSuccessful) return Pair("", emptyList())
+                val xmlBody = resp.readBounded().trim()
+                if (xmlBody.isBlank()) return Pair("", emptyList())
+
+                val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
+                val parser = factory.newPullParser()
+                parser.setInput(StringReader(xmlBody))
+
+                val sb = StringBuilder()
+                val citations = mutableListOf<WikiCitation>()
+                var inItem = false
+                var curTag = ""
+                var itemTitle = ""
+                var itemLink = ""
+                var itemDate = ""
+                var count = 0
+
+                var eventType = parser.eventType
+                while (eventType != XmlPullParser.END_DOCUMENT && count < 5) {
+                    when (eventType) {
+                        XmlPullParser.START_TAG -> {
+                            curTag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                            if (curTag == "item") {
+                                inItem = true
+                                itemTitle = ""
+                                itemLink = ""
+                                itemDate = ""
+                            }
+                        }
+                        XmlPullParser.TEXT -> if (inItem) {
+                            val txt = parser.text.orEmpty()
+                            when (curTag) {
+                                "title" -> itemTitle += txt
+                                "link" -> itemLink += txt
+                                "pubdate" -> itemDate += txt
+                            }
+                        }
+                        XmlPullParser.END_TAG -> {
+                            val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                            if (tag == "item" && inItem) {
+                                inItem = false
+                                val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                                    decodeHtmlEntities(itemTitle)
+                                ).replace(WHITESPACE_REGEX, " ").trim()
+                                val safeLink = itemLink.trim()
+                                val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(itemDate)
+                                    .replace(WHITESPACE_REGEX, " ").trim()
+                                if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
+                                    sb.append("• **").append(safeTitle).append("**")
+                                    if (safeDate.isNotBlank()) sb.append(" (").append(safeDate).append(")")
+                                    sb.append("\n")
+                                    citations.add(WikiCitation(safeTitle.take(90), safeLink, "Google News Live"))
+                                    count++
+                                }
+                            }
+                            curTag = ""
+                        }
+                    }
+                    eventType = parser.next()
+                }
+                val text = sb.toString().trim()
+                if (text.isBlank()) Pair("", emptyList()) else Pair("**Google News Headlines:**\n$text", citations)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("AutonomousKnowledge", "Google News RSS fetch unavailable: ${e.message}")
+            Pair("", emptyList())
+        }
+    }
+
+    internal fun fetchHackerNewsAlgolia(
+        query: String,
+        httpClient: OkHttpClient,
+        baseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        return try {
+            val cleanQuery = query.trim().ifBlank { return Pair("", emptyList()) }
+            val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+            val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                ?: "https://hn.algolia.com/"
+            val url = "${base}api/v1/search_by_date?query=$encoded&tags=story&hitsPerPage=4"
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+
+            executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
+                if (!resp.isSuccessful) return Pair("", emptyList())
+                val body = resp.readBounded().trim()
+                if (body.isBlank()) return Pair("", emptyList())
+                val hits = JSONObject(body).optJSONArray("hits") ?: return Pair("", emptyList())
+                val sb = StringBuilder()
+                val citations = mutableListOf<WikiCitation>()
+                for (i in 0 until hits.length()) {
+                    val obj = hits.optJSONObject(i) ?: continue
+                    val rawTitle = obj.optString("title", "").trim().ifBlank { obj.optString("story_title", "").trim() }
+                    val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(rawTitle)
+                        .replace(WHITESPACE_REGEX, " ").trim()
+                    val objectId = obj.optString("objectID", "").trim()
+                    val link = obj.optString("url", "").trim().ifBlank {
+                        if (objectId.isNotBlank()) "https://news.ycombinator.com/item?id=$objectId" else ""
+                    }
+                    val createdAt = obj.optString("created_at", "").take(10)
+                    val points = obj.optInt("points", 0)
+                    if (safeTitle.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
+                        sb.append("• **HN:** ").append(safeTitle)
+                        if (createdAt.isNotBlank()) sb.append(" ($createdAt")
+                        if (points > 0) sb.append(", ${points} pts")
+                        if (createdAt.isNotBlank()) sb.append(")")
+                        sb.append("\n")
+                        citations.add(WikiCitation("HN: ${safeTitle.take(85)}", link, "HackerNews Live"))
+                    }
+                }
+                val text = sb.toString().trim()
+                if (text.isBlank()) Pair("", emptyList()) else Pair("**HackerNews Tech Feed:**\n$text", citations)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("AutonomousKnowledge", "HackerNews Algolia fetch unavailable: ${e.message}")
+            Pair("", emptyList())
+        }
     }
 
     internal fun fetchTorOnionooTelemetry(
@@ -1045,10 +1255,22 @@ object AutonomousKnowledgeEngine {
     fun extractTopicKeyword(prompt: String): String {
         var clean = prompt.trim()
         clean = STOP_WORDS_EN_REGEX.replace(clean, "")
+        clean = TEMPORAL_NOISE_EN_REGEX.replace(clean, " ")
         clean = STOP_WORDS_BN_REGEX.replace(clean, " ")
         clean = PUNCTUATION_REGEX.replace(clean, " ").trim()
-        val words = WHITESPACE_REGEX.split(clean).filter { it.isNotBlank() && it.length > 1 }
-        return if (words.isNotEmpty()) words.take(5).joinToString(" ") else clean
+        val rawTokens = WHITESPACE_REGEX.split(clean).filter { it.isNotBlank() && it.length > 1 }
+        val expanded = rawTokens
+            .filterNot { it.lowercase(Locale.ROOT) in EN_FILLER_WORDS }
+            .flatMap { token ->
+                when (token.lowercase(Locale.ROOT)) {
+                    "cm" -> listOf("chief", "minister")
+                    "pm" -> listOf("prime", "minister")
+                    "ceo" -> listOf("chief", "executive", "officer")
+                    else -> listOf(token)
+                }
+            }
+        val finalTokens = expanded.ifEmpty { rawTokens }
+        return if (finalTokens.isNotEmpty()) finalTokens.take(6).joinToString(" ") else clean
     }
 
     /**

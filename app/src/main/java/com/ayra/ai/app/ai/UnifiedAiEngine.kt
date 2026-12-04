@@ -363,13 +363,30 @@ class UnifiedAiEngine @JvmOverloads constructor(
                     android.util.Log.w("UnifiedAiEngine", "Code Studio Pool fallback: ${e.message}")
                 }
             }
+            val codePrompt = "Write COMPLETE, PRODUCTION-READY, FULLY FUNCTIONAL, SELF-CONTAINED code for this request without any placeholder comments:\n$cleanPrompt"
             val geminiAllowed = externalAiProviders.isTestHarnessMode ||
                 com.ayra.ai.app.security.SecureAiGatewayClient.evaluateProviderAccess(context, com.ayra.ai.app.ai.providers.AiProviderType.GEMINI).allowed
             if (geminiApiKey.isNotBlank() && geminiAllowed) {
-                val codePrompt = "Write COMPLETE, PRODUCTION-READY, FULLY FUNCTIONAL, SELF-CONTAINED code for this request without any placeholder comments:\n$cleanPrompt"
                 val res = specializedExecutors.queryGeminiPro(codePrompt, attachedImageBase64, currentPersona)
                 if (res.isNotBlank()) {
                     return@withContext AiResponse(text = res, craftType = "CODE_PROJECT", craftPayload = cleanPrompt, modelUsed = "Gemini 3.1 Pro Code Architect 🚀")
+                }
+            }
+            if (context != null && FirebaseAiEngine.isAvailable(context) && geminiAllowed) {
+                try {
+                    val fbRes = FirebaseAiEngine(context).generateTextDetailed(
+                        prompt = codePrompt,
+                        imageBase64 = attachedImageBase64,
+                        modelName = FirebaseAiEngine.MODEL_FLASH,
+                        enableSearchGrounding = false
+                    )
+                    if (fbRes.text.isNotBlank()) {
+                        return@withContext AiResponse(text = fbRes.text, craftType = "CODE_PROJECT", craftPayload = cleanPrompt, modelUsed = "Firebase Gemini Code Architect 🚀")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("UnifiedAiEngine", "Firebase Code Studio fallback failed: ${e.message}")
                 }
             }
             val codeFallback = AiAppAndCodeStudio.generateCodeOrApp(cleanPrompt, isBengali, isGfMode)
@@ -567,6 +584,22 @@ class UnifiedAiEngine @JvmOverloads constructor(
         if (geminiApiKey.isNotBlank() && canDirectGemini) {
             val fastRes = specializedExecutors.queryGeminiFlash(effectivePrompt, attachedImageBase64, currentPersona)
             if (fastRes.isNotBlank()) return@withContext emitResponse(AiResponse(text = fastRes, modelUsed = "Gemini 3.6 Flash Live ⚡"))
+        } else if (context != null && FirebaseAiEngine.isAvailable(context) && canDirectGemini) {
+            try {
+                val fbRes = FirebaseAiEngine(context).generateTextDetailed(
+                    prompt = effectivePrompt,
+                    imageBase64 = attachedImageBase64,
+                    modelName = FirebaseAiEngine.MODEL_FLASH,
+                    enableSearchGrounding = true
+                )
+                if (fbRes.text.isNotBlank()) {
+                    return@withContext emitResponse(AiResponse(text = fbRes.text, modelUsed = "Firebase Gemini Flash ⚡"))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("UnifiedAiEngine", "Firebase direct tail fallback failed: ${e.message}")
+            }
         }
 
         if (openRouterApiKey.isNotBlank() && canDirectOpenRouter) {

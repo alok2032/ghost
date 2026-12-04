@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddComment
@@ -41,7 +43,10 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +55,9 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -59,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
@@ -67,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.ai.agent.AgentCitation
 import com.ayra.ai.app.ai.agent.AgentPlanStep
 import com.ayra.ai.app.ai.agent.StepStatus
@@ -110,10 +119,26 @@ internal fun GlassHeaderBar(
         end = Offset(animOffset + 350f, 150f)
     )
 
+    val context = LocalContext.current
+    var showHeaderMenu by remember { mutableStateOf(false) }
+    var autoSpeakEnabled by remember(showHeaderMenu) { mutableStateOf(AyraPreferences.isAutoSpeakEnabled(context)) }
+
+    val statusSubtitle = when {
+        isListening -> "Listening... 🎙️"
+        isSpeaking -> if (currentPersona == "GF_COMPANION") {
+            "Speaking • ${currentSentiment.emoji} 🔊"
+        } else {
+            "Speaking 🔊"
+        }
+        !activeSessionTitle.isNullOrBlank() -> activeSessionTitle
+        currentPersona == "GF_COMPANION" -> "${currentSentiment.emoji} ${currentSentiment.bengaliName} • Ready"
+        else -> "Ready • Ask anything"
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
+            .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 4.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(GlassSurfaceDark)
             .border(
@@ -126,7 +151,7 @@ internal fun GlassHeaderBar(
                 ),
                 RoundedCornerShape(16.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (onOpenDrawer != null) {
@@ -138,101 +163,105 @@ internal fun GlassHeaderBar(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        if (currentPersona == "GF_COMPANION")
-                            listOf(NeonRose, NeonPurple, Color.Black)
-                        else
-                            listOf(NeonCyan, NeonPurple, Color.Black)
-                    )
-                )
-                .clickable { onLogoClick() }
-                .testTag("ayra_logo_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.AutoAwesome,
-                contentDescription = "Ayra AI Control Center & Settings",
-                tint = Color.Black,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Column(
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 48.dp)
-                .clickable { onLogoClick() },
-            verticalArrangement = Arrangement.Center
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { onLogoClick() }
+                .padding(end = 4.dp)
+                .testTag("ayra_logo_button"),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            if (currentPersona == "GF_COMPANION")
+                                listOf(NeonRose, NeonPurple, Color.Black)
+                            else
+                                listOf(NeonCyan, NeonPurple, Color.Black)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "Ayra AI",
-                    style = MaterialTheme.typography.titleMedium.copy(brush = animatedGradient),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = "Ayra AI Control Center & Settings",
+                    tint = Color.Black,
+                    modifier = Modifier.size(17.dp)
                 )
+            }
 
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF131B2E).copy(alpha = 0.85f))
-                        .border(1.dp, animatedGradient, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val showInlineBadge = maxWidth >= 118.dp
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.Center
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "Ayra AI",
+                            style = MaterialTheme.typography.titleMedium.copy(brush = animatedGradient),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = if (showInlineBadge) 15.sp else 14.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("header_brand_title")
+                        )
+
+                        if (showInlineBadge) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(Color(0xFF131B2E).copy(alpha = 0.9f))
+                                    .border(0.9.dp, animatedGradient, RoundedCornerShape(7.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                    .testTag("header_by_alok_badge")
+                            ) {
+                                Text(
+                                    text = "By Alok",
+                                    style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.3.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
                     Text(
-                        text = "By Alok",
-                        style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
+                        text = if (showInlineBadge) statusSubtitle else "By Alok • $statusSubtitle",
+                        style = MaterialTheme.typography.bodySmall.copy(brush = animatedGradient),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("header_status_subtitle")
                     )
                 }
             }
-
-            Text(
-                text = when {
-                    isListening -> "Listening... 🎙️ Speak command"
-                    isSpeaking -> if (currentPersona == "GF_COMPANION") {
-                        "Speaking • ${currentSentiment.emoji} ${currentSentiment.displayName} 🔊"
-                    } else {
-                        "Speaking (Clear Voice) 🔊"
-                    }
-                    !activeSessionTitle.isNullOrBlank() -> activeSessionTitle
-                    currentPersona == "GF_COMPANION" -> "${currentSentiment.emoji} ${currentSentiment.bengaliName} Voice • Ready"
-                    else -> "Voice Trigger Ready (Say 'Ayra')"
-                },
-                style = MaterialTheme.typography.bodySmall.copy(brush = animatedGradient),
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
         if (isSpeaking) {
             IconButton(
                 onClick = onStopVoice,
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier.size(48.dp).testTag("header_mute_voice_button")
             ) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Mute voice", tint = NeonRose)
             }
-        }
-
-        IconButton(
-            onClick = onSessionsClick,
-            modifier = Modifier.size(48.dp).testTag("chat_sessions_button")
-        ) {
-            Icon(Icons.Default.History, contentDescription = "Chat history sessions", tint = NeonCyan)
         }
 
         IconButton(
@@ -242,11 +271,65 @@ internal fun GlassHeaderBar(
             Icon(Icons.Default.AddComment, contentDescription = "New conversation", tint = NeonPurple)
         }
 
-        IconButton(
-            onClick = onClearChat,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(Icons.Default.Delete, contentDescription = "Clear Chat", tint = TextSecondary)
+        Box {
+            IconButton(
+                onClick = {
+                    autoSpeakEnabled = AyraPreferences.isAutoSpeakEnabled(context)
+                    showHeaderMenu = true
+                },
+                modifier = Modifier.size(48.dp).testTag("chat_header_more_button")
+            ) {
+                Icon(Icons.Default.MoreVert, contentDescription = "More chat actions", tint = TextSecondary)
+            }
+
+            DropdownMenu(
+                expanded = showHeaderMenu,
+                onDismissRequest = { showHeaderMenu = false },
+                containerColor = Color(0xFF131B2E)
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Chat History / Sessions", color = NeonCyan, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null, tint = NeonCyan) },
+                    modifier = Modifier.testTag("chat_sessions_button"),
+                    onClick = {
+                        showHeaderMenu = false
+                        onSessionsClick()
+                    }
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = if (autoSpeakEnabled) "Auto-Speak: ON (Tap to mute)" else "Auto-Speak: OFF",
+                            color = if (autoSpeakEnabled) NeonCyan else TextPrimary,
+                            fontSize = 13.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (autoSpeakEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            contentDescription = null,
+                            tint = if (autoSpeakEnabled) NeonCyan else TextSecondary
+                        )
+                    },
+                    modifier = Modifier.testTag("header_auto_speak_menu_item"),
+                    onClick = {
+                        val next = !autoSpeakEnabled
+                        AyraPreferences.setAutoSpeakEnabled(context, next)
+                        autoSpeakEnabled = next
+                        if (!next) onStopVoice()
+                        showHeaderMenu = false
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Clear Current Chat", color = NeonRose, fontSize = 13.sp) },
+                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = NeonRose) },
+                    modifier = Modifier.testTag("header_clear_chat_menu_item"),
+                    onClick = {
+                        showHeaderMenu = false
+                        onClearChat()
+                    }
+                )
+            }
         }
     }
 }
@@ -444,7 +527,8 @@ internal fun GlassInputRow(
 internal fun EmptyCosmicState(
     currentPersona: String,
     readinessRefreshKey: Any = Unit,
-    onOpenSetup: () -> Unit = {}
+    onOpenSetup: () -> Unit = {},
+    onQuickPrompt: (String) -> Unit = {}
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "empty_cosmic_anim")
     val shimmerOffset by infiniteTransition.animateFloat(
@@ -477,7 +561,9 @@ internal fun EmptyCosmicState(
                 style = MaterialTheme.typography.headlineLarge.copy(brush = animatedGradient),
                 fontWeight = FontWeight.Black,
                 fontSize = 30.sp,
-                letterSpacing = 1.2.sp
+                letterSpacing = 1.2.sp,
+                maxLines = 1,
+                softWrap = false
             )
 
             Box(
@@ -492,48 +578,55 @@ internal fun EmptyCosmicState(
                     style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = if (currentPersona == "GF_COMPANION") {
                 "Sweet Companion & All-in-One Autonomous AI Master"
             } else {
-                "Next-Gen Frontier AI • Multi-Model Unified (Gemini 3.6 / 3.1 Pro + Groq + DeepSeek R1 + Claude)"
+                "Zero-Config Frontier AI • Live Google Search • Multi-Layer Wiki • Agent & Code"
             },
             color = TextSecondary,
             fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         val context = androidx.compose.ui.platform.LocalContext.current
         val localTickState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val (readinessSummary, badgeAccentColor, showQuickEnable) = remember(currentPersona, readinessRefreshKey, localTickState.intValue) {
             val ext = com.ayra.ai.app.ai.providers.ExternalAiProviders(context)
-            val extCount = runCatching { ext.getActiveChannels().size }.getOrDefault(0)
+            val extChannels = runCatching { ext.getActiveChannels() }.getOrDefault(emptyList())
+            val hasPollinationsKey = com.ayra.ai.app.data.AyraPreferences.getPollinationsKey(context).isNotBlank()
+            val reliableExtCount = extChannels.count {
+                it.provider != com.ayra.ai.app.ai.providers.AiProviderType.POLLINATIONS_FREE || hasPollinationsKey
+            }
             val savedCount = runCatching { ext.getSavedKeyProvidersIgnoringConsent().size }.getOrDefault(0)
             val fbReady = runCatching { com.ayra.ai.app.ai.FirebaseAiEngine.isAvailable(context) }.getOrDefault(false)
             val hasConsent = com.ayra.ai.app.data.AyraPreferences.hasExternalAiConsent(context)
             val freePoolOn = com.ayra.ai.app.data.AyraPreferences.isFreeAiPoolEnabled(context)
             val localOnly = com.ayra.ai.app.data.AyraPreferences.isLocalOnlyAiModeEnabled(context)
-            val totalEngines = extCount + if (fbReady) 1 else 0
+            val totalReliable = reliableExtCount + if (fbReady) 1 else 0
             val needsQuickEnable = !localOnly && (!hasConsent || !freePoolOn)
             when {
-                localOnly -> Triple("Local-Only Privacy Active ($extCount local engines)", NeonCyan, false)
-                totalEngines > 0 -> {
-                    val label = if (fbReady && extCount == 0) {
-                        "Built-in Ayra AI Active • Auto Live Search"
+                localOnly -> Triple("Local-Only Privacy Active (${extChannels.size} local engines)", NeonCyan, false)
+                totalReliable > 0 -> {
+                    val label = if (fbReady && reliableExtCount == 0) {
+                        "Built-in Ayra AI Active • Live Search & Multi-Wiki Ready"
                     } else {
-                        "$totalEngines AI Engines Active • Live Search & Ensemble Ready"
+                        "$totalReliable Primary AI Engines Active • Live Search & Ensemble Ready"
                     }
                     Triple(label, NeonGreen, needsQuickEnable)
                 }
+                extChannels.isNotEmpty() -> Triple("Community AI Active • Live Search Ready", NeonGreen, needsQuickEnable)
                 savedCount > 0 && !hasConsent -> Triple("$savedCount Key(s) Saved • Tap to enable Cloud Consent", Color(0xFFF59E0B), true)
                 else -> Triple("Tap below to Activate All AIs & Live Search or configure Keys", NeonRose, true)
             }
@@ -594,7 +687,75 @@ internal fun EmptyCosmicState(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        val starterCapabilities = listOf(
+            Triple(
+                "starter_live_news",
+                "🌐 Live News Today" to "Verified breaking headlines & sources",
+                "Give me today's latest breaking world and tech news with verified sources."
+            ),
+            Triple(
+                "starter_multi_wiki",
+                "🧅 Deep & Dark Wiki" to "Surface + Academic + Tor/I2P layers",
+                "Explain Tor Onion Routing and Deep Web architecture using Multi-Layer Wiki sources."
+            ),
+            Triple(
+                "starter_code_architect",
+                "💻 Code Architect" to "Full production Kotlin, Python & web",
+                "Build a clean, complete Kotlin Jetpack Compose task manager screen with state management."
+            ),
+            Triple(
+                "starter_prompt_studio",
+                "🎨 Photo & Video Prompt" to "Generate visuals & media in chat",
+                "Generate an ultra-detailed futuristic neon city night artwork image."
+            )
+        )
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            starterCapabilities.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { (tag, labelPair, promptText) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 64.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(GlassSurfaceDark.copy(alpha = 0.72f))
+                                .border(1.dp, NeonCyan.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                                .clickable { onQuickPrompt(promptText) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag(tag),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = labelPair.first,
+                                color = TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = labelPair.second,
+                                color = TextSecondary,
+                                fontSize = 10.5.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,

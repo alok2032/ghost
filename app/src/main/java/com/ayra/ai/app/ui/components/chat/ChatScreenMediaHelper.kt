@@ -8,8 +8,11 @@ import androidx.core.content.FileProvider
 import com.ayra.ai.app.ai.FirebaseAiEngine
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
 import com.ayra.ai.app.ai.rag.DocumentRagEngine
+import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.StorageHelper
+import com.ayra.ai.app.voice.UserSentiment
+import com.ayra.ai.app.voice.VoiceAssistantManager
 import java.io.File
 
 internal data class ProcessedDocumentAttachment(
@@ -173,5 +176,16 @@ internal object ChatScreenMediaHelper {
             }.getOrNull()
         }
         return docBase64Image?.takeIf { it.isNotBlank() }
+    }
+
+    fun speakIfAutoEnabled(
+        context: Context,
+        voiceManager: VoiceAssistantManager,
+        text: String,
+        sentiment: UserSentiment
+    ) {
+        if (AyraPreferences.isAutoSpeakEnabled(context) || voiceManager.isAlwaysOnWakeWordEnabled) {
+            voiceManager.speak(text, overrideSentiment = sentiment)
+        }
     }
 }

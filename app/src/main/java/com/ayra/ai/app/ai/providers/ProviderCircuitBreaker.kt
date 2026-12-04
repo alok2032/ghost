@@ -129,6 +129,35 @@ class ProviderCircuitBreaker(
     }
 
     /**
+     * Immediately opens the circuit for a provider and all its known channels (e.g. HTTP 401/402/403 on keyless endpoints)
+     * so subsequent fallback steps do not waste retries or latency across sibling channels.
+     */
+    fun tripProviderOpen(provider: AiProviderType) {
+        val now = System.currentTimeMillis()
+        val pStatus = providerStates.computeIfAbsent(provider) { ProviderStatus() }
+        synchronized(pStatus) {
+            pStatus.state = State.OPEN
+            pStatus.consecutiveFailures = failureThreshold
+            pStatus.lastFailureTime = now
+            pStatus.halfOpenProbeInFlight = false
+        }
+        DefaultAiChannelRegistry.buildAllDefinitions("GENERAL_ASSISTANT", emptyMap())
+            .filter { it.provider == provider }
+            .forEach { tripChannelOpen(it.id) }
+    }
+
+    fun tripChannelOpen(channelId: String) {
+        val now = System.currentTimeMillis()
+        val cStatus = channelStates.computeIfAbsent(channelId) { ProviderStatus() }
+        synchronized(cStatus) {
+            cStatus.state = State.OPEN
+            cStatus.consecutiveFailures = failureThreshold
+            cStatus.lastFailureTime = now
+            cStatus.halfOpenProbeInFlight = false
+        }
+    }
+
+    /**
      * Resets the circuit state and failure history for a specific provider.
      * Invoked when the user updates or configures an API key.
      */

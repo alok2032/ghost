@@ -5,17 +5,26 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.ayra.ai.app.ai.AiCraftGenerators
+import com.ayra.ai.app.ai.FirebaseAiEngine
 import com.ayra.ai.app.ai.code.ProjectWorkspaceManager
+import com.ayra.ai.app.ai.higgsfield.OpenHiggsfieldEngine
 import com.ayra.ai.app.ai.plugins.GitHubPluginEngine
+import com.ayra.ai.app.ai.providers.ExternalAiProviders
 import com.ayra.ai.app.ai.rag.DocumentRagEngine
 import com.ayra.ai.app.audio.AyraAudioSynthesizer
+import com.ayra.ai.app.automation.DeviceAutomationController
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.StorageHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -319,5 +328,51 @@ class DocumentRagAndExportTest {
         )
         assertEquals("REMOTE_SERVER_BRIDGE", comfyReport.compatibilityLevel)
         assertTrue(comfyReport.runtimeRequirements.any { it.contains("Python") || it.contains("GPU") })
+    }
+
+    @Test
+    fun highLoadConcurrentArtifactPersistenceAndLocationGuard() = runBlocking {
+        val craftGen = AiCraftGenerators(
+            context = context,
+            externalAiProviders = ExternalAiProviders(context),
+            higgsfieldEngine = OpenHiggsfieldEngine(),
+            firebaseAiEngine = FirebaseAiEngine(context)
+        )
+
+        val jobs = (1..10).map { i ->
+            async(Dispatchers.IO) {
+                val md = StorageHelper.exportMarkdownDocument(context, "LoadDoc_$i", "# Section $i\nBody $i")
+                val csv = StorageHelper.exportCsvSpreadsheet(context, "LoadSheet_$i", "ColA,ColB\n$i,${i * 2}")
+                val modelRes = craftGen.generate3dModelCraft("robot $i", "AI_ASSISTANT")
+                assertTrue(md.exists())
+                assertTrue(csv.exists())
+                assertEquals("3D", modelRes.craftType)
+                listOf(md, csv)
+            }
+        }
+        val createdFiles = jobs.awaitAll().flatten()
+
+        val workspaceArtifacts = StorageHelper.listWorkspaceArtifacts(context)
+        assertTrue(
+            "Workspace artifact list should index generated docs & 3D meshes",
+            workspaceArtifacts.any { it.folder.contains("generated_docs") }
+        )
+        assertTrue(
+            "Workspace artifact list should index persisted 3D .obj files",
+            workspaceArtifacts.any { it.folder == "generated_3d" && it.name.endsWith(".obj") }
+        )
+
+        createdFiles.forEach { StorageHelper.deleteWorkspaceArtifact(it) }
+        workspaceArtifacts.filter { it.folder == "generated_3d" }.forEach {
+            StorageHelper.deleteWorkspaceArtifact(it.file)
+        }
+
+        val controller = DeviceAutomationController(context)
+        val locRes = controller.tryExecuteAutomation("where am i")
+        assertNotNull(locRes)
+        assertFalse(
+            "Without granted runtime GPS permission, controller must not fabricate coordinates",
+            locRes!!.executed
+        )
     }
 }

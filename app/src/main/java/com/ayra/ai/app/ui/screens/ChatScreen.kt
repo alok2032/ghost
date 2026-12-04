@@ -439,7 +439,7 @@ fun ChatScreen(
                     viewModel.persistMessage(
                         ChatMessage(role = "assistant", content = scheduleResult.feedbackMessage, craftType = scheduleResult.actionType, craftPayload = scheduleResult.extraData)
                     )
-                    voiceManager.speak(scheduleResult.feedbackMessage, overrideSentiment = detectedSentiment)
+                    ChatScreenMediaHelper.speakIfAutoEnabled(context, voiceManager, scheduleResult.feedbackMessage, detectedSentiment)
                     return@launch
                 }
             }
@@ -450,7 +450,7 @@ fun ChatScreen(
                 viewModel.persistMessage(
                     ChatMessage(role = "assistant", content = autoResult.feedbackMessage, craftType = autoResult.actionType, craftPayload = autoResult.extraData)
                 )
-                voiceManager.speak(autoResult.feedbackMessage, overrideSentiment = detectedSentiment)
+                ChatScreenMediaHelper.speakIfAutoEnabled(context, voiceManager, autoResult.feedbackMessage, detectedSentiment)
                 return@launch
             }
 
@@ -470,7 +470,7 @@ fun ChatScreen(
                     documentText = docText,
                     documentName = docName,
                     cloudRepo = cloudRepo,
-                    onSpeakResponse = { reply -> voiceManager.speak(reply, overrideSentiment = detectedSentiment) }
+                    onSpeakResponse = { reply -> ChatScreenMediaHelper.speakIfAutoEnabled(context, voiceManager, reply, detectedSentiment) }
                 )
             } catch (e: Exception) {
                 val err = "Error processing request: ${e.message}"
@@ -512,7 +512,8 @@ fun ChatScreen(
                     EmptyCosmicState(
                         currentPersona = currentPersona,
                         readinessRefreshKey = Pair(showControlCenterSheet, showKeyOnboarding),
-                        onOpenSetup = { showControlCenterSheet = true }
+                        onOpenSetup = { showControlCenterSheet = true },
+                        onQuickPrompt = { starter -> dispatchPrompt(starter) }
                     )
                 } else {
                     LazyColumn(
@@ -540,7 +541,7 @@ fun ChatScreen(
                                         viewModel.regenerateResponse(
                                             assistantMessage = msg, orchestrator = orchestrator, persona = currentPersona,
                                             tier = selectedModelTier, cloudRepo = cloudRepo,
-                                            onSpeakResponse = { voiceManager.speak(it, overrideSentiment = SentimentDetector.detectSentiment(it)) },
+                                            onSpeakResponse = { ChatScreenMediaHelper.speakIfAutoEnabled(context, voiceManager, it, SentimentDetector.detectSentiment(it)) },
                                             onMissingPrompt = { Toast.makeText(context, "No prompt found to regenerate", Toast.LENGTH_SHORT).show() }
                                         )
                                     }

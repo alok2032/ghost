@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.ayra.ai.app.ai.memory.MemoryCandidate
+import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.StorageHelper
 import androidx.compose.runtime.LaunchedEffect
 import com.ayra.ai.app.ai.mcp.McpClientManager
@@ -440,7 +441,9 @@ internal fun ChatPendingActionHost(
                     viewModel.persistMessage(
                         ChatMessage(role = "assistant", content = result.feedbackMessage, craftType = result.actionType, craftPayload = result.extraData)
                     )
-                    voiceManager.speak(result.feedbackMessage)
+                    if (AyraPreferences.isAutoSpeakEnabled(context) || voiceManager.isAlwaysOnWakeWordEnabled) {
+                        voiceManager.speak(result.feedbackMessage)
+                    }
                     viewModel.setPendingAction(null)
                 }
             },

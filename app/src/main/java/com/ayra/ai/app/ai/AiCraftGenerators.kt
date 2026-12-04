@@ -12,6 +12,8 @@ import com.ayra.ai.app.ai.providers.ProviderPoolMode
 import com.ayra.ai.app.ai.studios.ComfyUiClient
 import com.ayra.ai.app.ai.studios.ComfyUiResult
 import com.ayra.ai.app.data.AyraPreferences
+import com.ayra.ai.app.data.ExportPaths
+import com.ayra.ai.app.data.StorageHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -441,6 +443,24 @@ internal class AiCraftGenerators(
             }
         }
 
+        context?.let { ctx ->
+            runCatching {
+                val parsed = JSONObject(jsonPayload)
+                val title = parsed.optString("title", subject).ifBlank { "ayra_song" }
+                val safeName = StorageHelper.sanitizeFileName("${title}_${System.currentTimeMillis()}.txt")
+                val dir = File(ctx.filesDir, ExportPaths.GENERATED_AUDIO).apply { if (!exists()) mkdirs() }
+                val sheetText = buildString {
+                    append("Title: ").append(title).append("\n")
+                    append("Genre: ").append(parsed.optString("genre", "")).append(" | ")
+                    append("Tempo: ").append(parsed.optString("tempo", "")).append(" | ")
+                    append("Key: ").append(parsed.optString("key", "")).append("\n")
+                    append("Chords: ").append(parsed.optString("chords", "")).append("\n\n")
+                    append(parsed.optString("lyrics", ""))
+                }
+                File(dir, safeName).writeText(sheetText)
+            }
+        }
+
         return AiResponse(
             text = text,
             craftType = "SONG",
@@ -534,6 +554,14 @@ internal class AiCraftGenerators(
                 "🌐 Darling, here is your 3D holographic viewport:\n**$displayTitle**\nRotate and explore it below in 360°! ❤️$fallbackBanner"
             } else {
                 "🌐 3D CAD holographic viewport ready:\n**$displayTitle**\nInteract with the 360° spatial geometry below.$fallbackBanner"
+            }
+        }
+
+        context?.let { ctx ->
+            runCatching {
+                val safeName = StorageHelper.sanitizeFileName("${displayTitle}_${System.currentTimeMillis()}.obj")
+                val dir = File(ctx.filesDir, ExportPaths.GENERATED_3D).apply { if (!exists()) mkdirs() }
+                File(dir, safeName).writeText(objText)
             }
         }
 

@@ -228,7 +228,7 @@ class DefaultAgentCore(
         }
 
         val plannerSystemPrompt = """
-            You are Ayra Autonomous Agent executing a bounded Plan -> Act -> Verify loop.
+            You are Ayra Autonomous Agent (Current Local Date: ${java.time.LocalDate.now()}) executing a bounded Plan -> Act -> Verify loop.
             Available tools:
             $toolCatalogText
 
@@ -582,6 +582,7 @@ class DefaultAgentCore(
             if (lastCreatedFile != null) {
                 append("Saved Artifact Path: $lastCreatedFile\n\n")
             }
+            append("Current Local Date: ${java.time.LocalDate.now()}\n")
             append("Provide the complete, verified final answer in the user's language, strictly grounded in the tool outputs above and citing any URLs clearly.")
         }
 

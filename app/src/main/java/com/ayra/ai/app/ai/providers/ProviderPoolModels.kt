@@ -66,10 +66,19 @@ internal data class ProviderPoolCacheEntry(
 internal object ProviderPoolQueryClassifier {
     private val timeSensitiveKeywords = listOf(
         "today", "yesterday", "tomorrow", "latest", "news", "price",
-        "current", "weather", "ajke", "kal", "notun", "khobor", "2026",
-        "বর্তমান", "আজ", "খবর", "সময়", "সময়", "দাম"
+        "current", "currently", "recent", "live", "breaking", "headline",
+        "score", "match", "election", "stock", "crypto", "exchange rate",
+        "update", "release", "version", "weather", "at present", "present",
+        "right now", "incumbent", "chief minister", "prime minister",
+        "president", "governor", "minister", "chairman", "winner",
+        "standing", "ranking", "who won", "who is", "who are",
+        "ajke", "kal", "notun", "khobor", "ekhon", "samprotik", "taza",
+        "2026", "2027",
+        "বর্তমান", "এখনকার", "আজ", "আজকে", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
+        "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম",
+        "মুখ্যমন্ত্রী", "প্রধানমন্ত্রী", "কে এখন", "নতুন"
     )
-    private val wordNowRegex = Regex("\\bnow\\b")
+    private val wordNowOrOfficeRegex = Regex("(?i)\\b(now|cm|pm|ceo)\\b")
 
     private val casualGreetings = setOf(
         "hi", "hello", "hey", "hii", "hiii", "yo", "salam", "assalamualaikum",
@@ -83,7 +92,7 @@ internal object ProviderPoolQueryClassifier {
 
     fun isTimeSensitiveQuery(prompt: String): Boolean {
         val lower = prompt.lowercase()
-        if (wordNowRegex.containsMatchIn(lower)) return true
+        if (wordNowOrOfficeRegex.containsMatchIn(lower)) return true
         return timeSensitiveKeywords.any { lower.contains(it) }
     }
 

@@ -70,12 +70,16 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
                 result.add(MdBlock.CodeBlock(lang, codeLines.joinToString("\n")))
             }
             trimmed == "---" || trimmed == "***" -> result.add(MdBlock.Divider)
+            trimmed.startsWith("#### ") -> result.add(MdBlock.Heading(4, trimmed.removePrefix("#### ").trim()))
             trimmed.startsWith("### ") -> result.add(MdBlock.Heading(3, trimmed.removePrefix("### ").trim()))
             trimmed.startsWith("## ") -> result.add(MdBlock.Heading(2, trimmed.removePrefix("## ").trim()))
             trimmed.startsWith("# ") -> result.add(MdBlock.Heading(1, trimmed.removePrefix("# ").trim()))
             trimmed.startsWith("> ") -> result.add(MdBlock.Quote(trimmed.removePrefix("> ").trim()))
             trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
                 result.add(MdBlock.Bullet("•", trimmed.drop(2).trim()))
+            }
+            Regex("^\\*{3}[^*\\s].*\\*{2}.*").matches(trimmed) -> {
+                result.add(MdBlock.Bullet("•", trimmed.drop(1).trim()))
             }
             Regex("^\\d+\\.\\s+.*").matches(trimmed) -> {
                 val numPrefix = trimmed.substringBefore(".") + "."
@@ -125,14 +129,41 @@ private fun buildInlineAnnotated(
     val uriHandler = LocalUriHandler.current
     return remember(text, accent, codeBg) {
         buildAnnotatedString {
-            val tokenRegex = Regex("(\\*\\*[^*]+\\*\\*|\\*[^*\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
+            val mdLinkRegex = Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")
+            val tokenRegex = Regex("(\\[[^\\]]+]\\(https?://[^)\\s]+\\)|\\*\\*\\*[^*]+\\*\\*\\*|\\*\\*[^*]+\\*\\*|\\*[^*\\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
             var cursor = 0
             tokenRegex.findAll(text).forEach { match ->
                 if (match.range.first > cursor) {
                     append(text.substring(cursor, match.range.first))
                 }
                 val token = match.value
+                val mdLinkMatch = mdLinkRegex.matchEntire(token)
                 when {
+                    mdLinkMatch != null -> {
+                        val label = mdLinkMatch.groupValues[1].trim()
+                        val url = mdLinkMatch.groupValues[2].trim()
+                        val link = LinkAnnotation.Url(
+                            url = url,
+                            styles = TextLinkStyles(
+                                style = SpanStyle(
+                                    color = accent,
+                                    textDecoration = TextDecoration.Underline,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            ),
+                            linkInteractionListener = {
+                                runCatching { uriHandler.openUri(url) }
+                            }
+                        )
+                        pushLink(link)
+                        append(label)
+                        pop()
+                    }
+                    token.startsWith("***") && token.endsWith("***") && token.length > 6 -> {
+                        pushStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic))
+                        append(token.substring(3, token.length - 3))
+                        pop()
+                    }
                     token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
                         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
                         append(token.substring(2, token.length - 2))

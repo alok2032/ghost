@@ -160,7 +160,13 @@ internal object ProviderEnsembleExecutor {
                             throw e
                         } catch (e: Exception) {
                             Log.w("ProviderPool", "Ensemble worker ${channel.id} failed: ${e.message}")
-                            if (e !is ProviderError.ModelNotFound &&
+                            val isKeylessPollinationsUnauth = channel.provider == AiProviderType.POLLINATIONS_FREE &&
+                                !externalProviders.isTestHarnessMode &&
+                                context?.let { AyraPreferences.getPollinationsKey(it).isBlank() } == true &&
+                                e is ProviderError.Unauthorized
+                            if (isKeylessPollinationsUnauth) {
+                                circuitBreaker.tripProviderOpen(AiProviderType.POLLINATIONS_FREE)
+                            } else if (e !is ProviderError.ModelNotFound &&
                                 e !is BlockedByPolicyException &&
                                 e !is SecurityException
                             ) {
@@ -248,7 +254,7 @@ internal object ProviderEnsembleExecutor {
         }
 
         val synthesisPrompt = buildString {
-            append("You are Ayra AI's Principal Consensus Synthesizer. ${validRankedDrafts.size} specialist AI models independently analyzed the user's request.\n\n")
+            append("You are Ayra AI's Principal Consensus Synthesizer (Current Date: ${java.time.LocalDate.now()}). ${validRankedDrafts.size} specialist AI models independently analyzed the user's request.\n\n")
             append("User Query:\n\"$safePrompt\"\n\n")
             if (!request.activePluginContext.isNullOrBlank()) {
                 append("=== INSTALLED ACTIVE GITHUB PLUGINS ===\n")

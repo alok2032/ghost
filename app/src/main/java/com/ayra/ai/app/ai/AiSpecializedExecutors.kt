@@ -52,8 +52,9 @@ internal class AiSpecializedExecutors(
         val isBengali = cleanPrompt.any { it in '\u0980'..'\u09FF' }
 
         val researchSystemPrompt = """
-            You are Ayra AI Deep Research Engine. Perform an exhaustive, authoritative, graduate-level research analysis on the topic: $topic.
+            You are Ayra AI Deep Research Engine (Current Date: ${java.time.LocalDate.now()}). Perform an exhaustive, authoritative, graduate-level research analysis on the topic: $topic.
             Use the user's language (${if (isBengali) "Bengali" else "English"}).
+            Prioritize the latest verified facts, breaking developments, and citations.
             Format with clear markdown headings, bullet points, and code/math equations where applicable:
             ## 🔬 Executive Abstract & Core Thesis
             ## ⚙️ Architectural & Theoretical Foundations
@@ -76,12 +77,14 @@ internal class AiSpecializedExecutors(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("AiSpecializedExecutors", "Tavily deep research lookup skipped: ${e.message}")
+        }
 
         if (liveGroundingText.isBlank()) {
             val wikiKnowledge = AutonomousKnowledgeEngine.queryMultiLayerWiki(topic, isBengali, fastWebClient)
             if (wikiKnowledge.isNotBlank()) {
-                liveGroundingText = "\n\nVerified Multi-Layer Wiki Grounding (Surface + Academic + Technical):\n" + wikiKnowledge
+                liveGroundingText = "\n\nVerified Multi-Layer Wiki & Live News Grounding:\n" + wikiKnowledge
             }
         }
 
@@ -108,8 +111,34 @@ internal class AiSpecializedExecutors(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {}
-        } else if (geminiApiKey.isNotBlank()) {
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "ProviderPool deep research fallback: ${e.message}")
+            }
+        }
+
+        if (context != null && FirebaseAiEngine.isAvailable(context)) {
+            try {
+                val fbRes = FirebaseAiEngine(context).generateTextDetailed(
+                    prompt = enrichedPrompt,
+                    systemPrompt = researchSystemPrompt,
+                    imageBase64 = imageBase64,
+                    modelName = FirebaseAiEngine.MODEL_FLASH,
+                    enableSearchGrounding = true
+                )
+                if (fbRes.text.isNotBlank()) {
+                    val fullText = if (citationsBlock.isNotBlank() && !fbRes.text.contains("### 📚 Grounded Web Sources")) {
+                        fbRes.text + "\n\n### 📚 Grounded Web Sources" + citationsBlock
+                    } else fbRes.text
+                    return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (Firebase Gemini) 🔬")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "Firebase direct deep research fallback failed: ${e.message}")
+            }
+        }
+
+        if (geminiApiKey.isNotBlank()) {
             try {
                 val res = queryGeminiModel(FirebaseAiEngine.MODEL_FLASH, enrichedPrompt, imageBase64, currentPersona)
                 if (res.isNotBlank()) {
@@ -120,7 +149,9 @@ internal class AiSpecializedExecutors(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "REST Gemini deep research failed: ${e.message}")
+            }
         }
 
         if (liveGroundingText.isNotBlank()) {
@@ -137,9 +168,9 @@ internal class AiSpecializedExecutors(
         }
 
         val offlineMsg = if (isBengali) {
-            "⚠️ **ডিপ রিসার্চ এই মুহূর্তে চালানো সম্ভব হয়নি**\n\nইন্টারনেট সংযোগ বিচ্ছিন্ন অথবা কোনো AI প্রোভাইডার সাড়া দিচ্ছে না। অনুগ্রহ করে নেটওয়ার্ক এবং Settings -> API Keys পরীক্ষা করে পুনরায় চেষ্টা করুন।"
+            "⚠️ **ডিপ রিসার্চ এই মুহূর্তে চালানো সম্ভব হয়নি**\n\nইন্টারনেট সংযোগ বিচ্ছিন্ন অথবা কোনো AI প্রোভাইডার সাড়া দিচ্ছে না। অনুগ্রহ করে নেটওয়ার্ক পরীক্ষা করে পুনরায় চেষ্টা করুন।"
         } else {
-            "⚠️ **Deep Research Unavailable**\n\nNo internet connection or AI provider is reachable right now. Please verify your network and API keys in Settings and try again."
+            "⚠️ **Deep Research Unavailable**\n\nNo internet connection or AI provider is reachable right now. Please verify your network connection and try again."
         }
         return AiResponse(
             text = offlineMsg,
@@ -177,8 +208,34 @@ internal class AiSpecializedExecutors(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {}
-        } else if (geminiApiKey.isNotBlank()) {
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "ProviderPool superpower fallback: ${e.message}")
+            }
+        }
+
+        if (context != null && FirebaseAiEngine.isAvailable(context)) {
+            try {
+                val fbRes = FirebaseAiEngine(context).generateTextDetailed(
+                    prompt = effectivePrompt,
+                    systemPrompt = systemPrompt,
+                    imageBase64 = imageBase64,
+                    modelName = FirebaseAiEngine.MODEL_FLASH,
+                    enableSearchGrounding = true
+                )
+                if (fbRes.text.isNotBlank()) {
+                    return AiResponse(
+                        text = fbRes.text,
+                        modelUsed = "${superpower.displayName} (Firebase Gemini ⚡)"
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "Firebase direct superpower fallback: ${e.message}")
+            }
+        }
+
+        if (geminiApiKey.isNotBlank()) {
             try {
                 val res = queryGeminiFlash("$systemPrompt\n\nUser Task:\n$effectivePrompt", imageBase64, currentPersona)
                 if (res.isNotBlank()) {
@@ -189,13 +246,15 @@ internal class AiSpecializedExecutors(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "REST Gemini superpower fallback: ${e.message}")
+            }
         }
 
         val honestOffline = if (isBengali) {
-            "⚠️ **${superpower.displayName} প্রোটোকল অনুপলব্ধ**\n\nএই মুহূর্তে কোনো AI প্রোভাইডার সাড়া দিচ্ছে না বা ইন্টারনেট সংযোগ বিচ্ছিন্ন। সংযোগ ও Settings -> API Keys যাচাই করে আবার চেষ্টা করুন।"
+            "⚠️ **${superpower.displayName} প্রোটোকল অনুপলব্ধ**\n\nএই মুহূর্তে কোনো AI প্রোভাইডার সাড়া দিচ্ছে না বা ইন্টারনেট সংযোগ বিচ্ছিন্ন। সংযোগ যাচাই করে আবার চেষ্টা করুন।"
         } else {
-            "⚠️ **${superpower.displayName} Unavailable**\n\nAll configured AI providers are currently unreachable or offline. Check your connection and API keys in Settings and try again."
+            "⚠️ **${superpower.displayName} Unavailable**\n\nAll configured AI providers are currently unreachable or offline. Check your connection and try again."
         }
         return AiResponse(
             text = honestOffline,

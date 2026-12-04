@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -57,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.StorageHelper
@@ -221,7 +224,6 @@ fun DiagnosticsToolsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     WorkspaceAndBackupPanel(context = context)
-                    AyraDiagnosticsSection(context = context)
                     Spacer(modifier = Modifier.height(24.dp))
                 }
             }
@@ -353,8 +355,10 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
         }
     }
 
+    var showEngineControls by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Appearance & Intelligence Toggles Card
+        // Collapsible Quick Engine & Theme Toggles (primary settings live in Appearance & AI Hub)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -364,129 +368,150 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Appearance & Engine Controls",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text("Material 3 Theme", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("dark" to "Dark", "light" to "Light", "system" to "System").forEach { (mode, label) ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { AyraPreferences.setThemeMode(context, mode) },
-                        label = { Text(label, fontSize = 12.sp) },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("theme_mode_$mode")
-                    )
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Live Search Grounding", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("Augment answers with live DuckDuckGo / Wikipedia / CrossRef", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                }
-                Switch(
-                    checked = searchGrounding,
-                    onCheckedChange = {
-                        searchGrounding = it
-                        AyraPreferences.setSearchGroundingEnabled(context, it)
-                    },
-                    modifier = Modifier.testTag("toggle_search_grounding")
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Global Free AI Pool", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Text(
-                        text = when {
-                            isLocalOnly -> "Blocked while Local-Only AI Mode is enabled"
-                            !AyraPreferences.hasExternalAiConsent(context) -> "Paused — enable External Cloud AI consent to reactivate"
-                            else -> "Pollinations AI ensemble (gen.pollinations.ai • optional key)"
-                        },
-                        color = if (isLocalOnly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "Quick Theme & Engine Controls",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Search Grounding: ${if (searchGrounding) "ON" else "OFF"} • Memory: ${if (memoryEnabled) "ON" else "OFF"}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp
                     )
                 }
-                Switch(
-                    checked = !isLocalOnly && freePool && AyraPreferences.hasExternalAiConsent(context),
-                    enabled = !isLocalOnly,
-                    onCheckedChange = { enable ->
-                        if (!enable) {
-                            AyraPreferences.setFreeAiPoolEnabled(context, false)
-                            freePool = false
-                        } else if (AyraPreferences.hasExternalAiConsent(context)) {
-                            AyraPreferences.setFreeAiPoolEnabled(context, true)
-                            freePool = AyraPreferences.isFreeAiPoolEnabled(context)
-                        } else {
-                            showFreePoolConsentDialog = true
-                        }
-                    },
-                    modifier = Modifier.testTag("toggle_free_ai_pool")
-                )
+                TextButton(
+                    onClick = { showEngineControls = !showEngineControls },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_quick_controls_toggle")
+                ) {
+                    Text(if (showEngineControls) "Hide" else "Configure", fontSize = 12.sp)
+                }
             }
-
-            if (showFreePoolConsentDialog) {
-                AlertDialog(
-                    onDismissRequest = { showFreePoolConsentDialog = false },
-                    title = { Text("Enable External Cloud AI & Free Pool?") },
-                    text = {
-                        Text(
-                            "Enabling the Global Free AI Pool grants External Cloud AI Provider Consent for Pollinations community fallback endpoints (optional API key recommended at enter.pollinations.ai).",
-                            fontSize = 12.5.sp
+            if (showEngineControls) {
+                Text("Material 3 Theme", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.5.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("dark" to "Dark", "light" to "Light", "system" to "System").forEach { (mode, label) ->
+                        FilterChip(
+                            selected = themeMode == mode,
+                            onClick = { AyraPreferences.setThemeMode(context, mode) },
+                            label = { Text(label, fontSize = 12.sp) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("theme_mode_$mode")
                         )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                AyraPreferences.setExternalAiConsent(context, true)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Live Search Grounding", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Augment answers with Google News / Wikipedia / DDG / OpenAlex", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = searchGrounding,
+                        onCheckedChange = {
+                            searchGrounding = it
+                            AyraPreferences.setSearchGroundingEnabled(context, it)
+                        },
+                        modifier = Modifier.testTag("toggle_search_grounding")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Community Fallback Pool", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = when {
+                                isLocalOnly -> "Blocked while Local-Only AI Mode is enabled"
+                                !AyraPreferences.hasExternalAiConsent(context) -> "Paused — enable External Cloud AI consent to reactivate"
+                                else -> "Pollinations community fallback (gen.pollinations.ai • optional key)"
+                            },
+                            color = if (isLocalOnly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Switch(
+                        checked = !isLocalOnly && freePool && AyraPreferences.hasExternalAiConsent(context),
+                        enabled = !isLocalOnly,
+                        onCheckedChange = { enable ->
+                            if (!enable) {
+                                AyraPreferences.setFreeAiPoolEnabled(context, false)
+                                freePool = false
+                            } else if (AyraPreferences.hasExternalAiConsent(context)) {
                                 AyraPreferences.setFreeAiPoolEnabled(context, true)
                                 freePool = AyraPreferences.isFreeAiPoolEnabled(context)
-                                showFreePoolConsentDialog = false
-                            },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Enable")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = { showFreePoolConsentDialog = false },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text("Cancel")
-                        }
-                    }
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Persistent AI Memory", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("Remember user profile facts & coding preferences across chats", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                            } else {
+                                showFreePoolConsentDialog = true
+                            }
+                        },
+                        modifier = Modifier.testTag("toggle_free_ai_pool")
+                    )
                 }
-                Switch(
-                    checked = memoryEnabled,
-                    onCheckedChange = {
-                        memoryEnabled = it
-                        AyraPreferences.setMemoryEnabled(context, it)
-                    },
-                    modifier = Modifier.testTag("toggle_ai_memory")
-                )
+
+                if (showFreePoolConsentDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showFreePoolConsentDialog = false },
+                        title = { Text("Enable External Cloud AI & Fallback Pool?") },
+                        text = {
+                            Text(
+                                "Enabling the Community Fallback Pool grants External Cloud AI Provider Consent for Pollinations endpoints (optional API key recommended at enter.pollinations.ai).",
+                                fontSize = 12.5.sp
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    AyraPreferences.setExternalAiConsent(context, true)
+                                    AyraPreferences.setFreeAiPoolEnabled(context, true)
+                                    freePool = AyraPreferences.isFreeAiPoolEnabled(context)
+                                    showFreePoolConsentDialog = false
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Enable")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = { showFreePoolConsentDialog = false },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Persistent AI Memory", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Remember user profile facts & coding preferences across chats", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = memoryEnabled,
+                        onCheckedChange = {
+                            memoryEnabled = it
+                            AyraPreferences.setMemoryEnabled(context, it)
+                        },
+                        modifier = Modifier.testTag("toggle_ai_memory")
+                    )
+                }
             }
         }
 
@@ -574,6 +599,52 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
                 }
             }
 
+            var previewTextTitle by remember { mutableStateOf<String?>(null) }
+            var previewTextBody by remember { mutableStateOf<String?>(null) }
+            var previewImageArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
+
+            if (previewTextTitle != null && previewTextBody != null) {
+                AlertDialog(
+                    onDismissRequest = { previewTextTitle = null; previewTextBody = null },
+                    title = { Text(previewTextTitle!!, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                            Text(previewTextBody!!, fontSize = 12.sp)
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { previewTextTitle = null; previewTextBody = null },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Close") }
+                    }
+                )
+            }
+
+            previewImageArtifact?.let { imgArt ->
+                val imgModel = remember(imgArt.file.absolutePath) {
+                    StorageHelper.resolveCoilImageModel(context, imgArt.file.absolutePath)
+                }
+                AlertDialog(
+                    onDismissRequest = { previewImageArtifact = null },
+                    title = { Text(imgArt.name, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+                    text = {
+                        AsyncImage(
+                            model = imgModel,
+                            contentDescription = imgArt.name,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(10.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { previewImageArtifact = null },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Close") }
+                    }
+                )
+            }
+
             if (artifacts.isEmpty()) {
                 Text(
                     text = "No generated documents, 3D meshes, images, audio, or code ZIPs on disk yet.",
@@ -599,6 +670,51 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
                             )
                         }
                         if (item.file.isFile) {
+                            IconButton(
+                                onClick = {
+                                    val lowerName = item.name.lowercase()
+                                    val isImg = lowerName.contains(".png") || lowerName.contains(".jpg") || lowerName.contains(".jpeg") || lowerName.contains(".webp")
+                                    val isText = lowerName.contains(".txt") || lowerName.contains(".md") || lowerName.contains(".json") || lowerName.contains(".csv") || lowerName.contains(".obj")
+                                    when {
+                                        isImg -> previewImageArtifact = item
+                                        isText -> {
+                                            scope.launch {
+                                                val txt = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        StorageHelper.openReadableAttachmentStream(context, item.file.absolutePath)
+                                                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                                    }.getOrNull()
+                                                }.orEmpty().ifBlank { "(Empty or unreadable file)" }
+                                                previewTextTitle = item.name
+                                                previewTextBody = txt.take(12_000)
+                                            }
+                                        }
+                                        else -> {
+                                            runCatching {
+                                                val viewFile = StorageHelper.prepareShareableFile(context, item.file)
+                                                val uri = FileProvider.getUriForFile(context, "com.ayra.ai.app.fileprovider", viewFile)
+                                                val mime = when {
+                                                    lowerName.contains(".pdf") -> "application/pdf"
+                                                    lowerName.contains(".docx") -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                                    lowerName.contains(".doc") -> "application/msword"
+                                                    lowerName.contains(".mp4") -> "video/mp4"
+                                                    else -> "*/*"
+                                                }
+                                                val openIntent = Intent(Intent.ACTION_VIEW).apply {
+                                                    setDataAndType(uri, mime)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                context.startActivity(Intent.createChooser(openIntent, "Open ${item.name}"))
+                                            }.onFailure { err ->
+                                                Toast.makeText(context, "Saved at: ${item.file.name} (${err.localizedMessage ?: "No viewer"})", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Visibility, contentDescription = "Open or Preview ${item.name}", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
+                            }
                             IconButton(
                                 onClick = {
                                     runCatching {

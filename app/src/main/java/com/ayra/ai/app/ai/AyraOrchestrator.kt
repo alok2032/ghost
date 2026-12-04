@@ -520,12 +520,18 @@ class AyraOrchestrator(private val context: Context) {
                     val (formatted, hits) = DocumentRagEngine(db.knowledgeDocumentDao(), context).buildCitedContext(trimmed, topK = 4)
                     if (hits.isNotEmpty()) formatted else ""
                 }.getOrDefault("")
-                val vectorContext = runCatching {
-                    val minThreshold = if (GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(trimmed)) 0.25 else 0.44
-                    val vecRepo = com.ayra.ai.app.ai.rag.VectorKnowledgeRepository(db.vectorKnowledgeDao(), context)
-                    val (formattedVec, vecHits) = vecRepo.buildCitedVectorContext(trimmed, topK = 3, minScore = minThreshold)
-                    if (vecHits.isNotEmpty()) formattedVec else ""
-                }.getOrDefault("")
+                val isTimeSensitive = com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(trimmed)
+                val isDarkOrNetQuery = GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(trimmed)
+                val vectorContext = if (isTimeSensitive && !isDarkOrNetQuery) {
+                    ""
+                } else {
+                    runCatching {
+                        val minThreshold = if (isDarkOrNetQuery) 0.25 else 0.44
+                        val vecRepo = com.ayra.ai.app.ai.rag.VectorKnowledgeRepository(db.vectorKnowledgeDao(), context)
+                        val (formattedVec, vecHits) = vecRepo.buildCitedVectorContext(trimmed, topK = 3, minScore = minThreshold)
+                        if (vecHits.isNotEmpty()) formattedVec else ""
+                    }.getOrDefault("")
+                }
                 val combinedDocText = listOfNotNull(
                     documentText?.takeIf { it.isNotBlank() },
                     ragContext.takeIf { it.isNotBlank() },

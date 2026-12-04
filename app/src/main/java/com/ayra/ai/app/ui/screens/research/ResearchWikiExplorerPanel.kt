@@ -60,6 +60,7 @@ import java.util.Locale
 
 private enum class WikiLayerFilter(val label: String, val dbLayer: String?) {
     ALL("All Layers", null),
+    LIVE_NEWS("Live News", "LIVE_NEWS"),
     SURFACE("Surface Wiki", "SURFACE_WIKI"),
     DEEP_WEB("Deep Web Wiki", "DEEP_WEB"),
     DARK_WEB("Dark Web & Tor Tech", "DARK_WEB")
@@ -261,6 +262,7 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             listOf(
+                "Latest AI & Tech News" to WikiLayerFilter.LIVE_NEWS,
                 "Tor Onion Routing" to WikiLayerFilter.DARK_WEB,
                 "The Hidden Wiki" to WikiLayerFilter.DARK_WEB,
                 "I2P Garlic Routing" to WikiLayerFilter.DARK_WEB,
@@ -398,6 +400,9 @@ fun MultiLayerWikiExplorerPanel(context: Context) {
                     }
                 }
 
+                if ((layerFilter == WikiLayerFilter.ALL || layerFilter == WikiLayerFilter.LIVE_NEWS) && res.liveNews.isNotBlank()) {
+                    WikiSectionCard("Live News & Current Events (Google News • HackerNews)", res.liveNews, MaterialTheme.colorScheme.secondary)
+                }
                 if (layerFilter == WikiLayerFilter.ALL || layerFilter == WikiLayerFilter.SURFACE) {
                     val surfaceText = listOf(res.surfaceWiki, res.wikidataEntities, res.ddgInstant)
                         .filter { it.isNotBlank() }.joinToString("\n\n")

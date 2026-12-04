@@ -195,6 +195,9 @@ internal object ProviderRoutingSupport {
 
         return buildString {
             append(base)
+            append("\n\n[RUNTIME TEMPORAL ANCHOR]: Current Local Date is ")
+            append(java.time.LocalDate.now().toString())
+            append(". For recent events, versions, prices, sports, or news, rely strictly on the provided live search/wiki context or verified grounding tools; never present outdated historical facts as current.")
             if (!request.specialistDirective.isNullOrBlank()) {
                 append("\n\n")
                 append(request.specialistDirective.take(4000))
@@ -209,7 +212,7 @@ internal object ProviderRoutingSupport {
             }
             if (wikiContext.isNotBlank()) {
                 append("\n\n[LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT]:\n")
-                append(wikiContext.take(2400))
+                append(wikiContext.take(2800))
             }
             if (!request.documentText.isNullOrBlank()) {
                 append("\n\n[ATTACHED DOCUMENT CONTEXT (${request.documentText.length} chars)]:\n")
