@@ -114,6 +114,7 @@ fun AyraWorkspaceHost(
     val uiConfig = LocalAyraUiConfig.current
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var currentDest by rememberSaveable { mutableStateOf(AyraDestination.CHAT) }
+    var toolsOpenFilesNonce by rememberSaveable { mutableStateOf(0) }
     var drawerSearch by remember { mutableStateOf("") }
     var showOnboarding by rememberSaveable { mutableStateOf(false) }
 
@@ -494,6 +495,10 @@ fun AyraWorkspaceHost(
                             currentUser = currentUser,
                             onSignOut = onSignOut,
                             onOpenSecurityCenter = { currentDest = AyraDestination.SECURITY_CENTER },
+                            onOpenSavedFiles = {
+                                toolsOpenFilesNonce++
+                                currentDest = AyraDestination.TOOLS_HUB
+                            },
                             onOpenDrawer = { scope.launch { drawerState.open() } },
                             embeddedInWorkspace = false,
                             modifier = Modifier.fillMaxSize()
@@ -527,6 +532,7 @@ fun AyraWorkspaceHost(
                                 currentDest = AyraDestination.CHAT
                                 onSignOut()
                             },
+                            openFilesNonce = toolsOpenFilesNonce,
                             onBack = { currentDest = AyraDestination.CHAT },
                             modifier = Modifier.fillMaxSize()
                         )

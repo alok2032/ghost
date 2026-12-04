@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -31,6 +32,54 @@ interface ChatDao {
 
     @Query("DELETE FROM chat_messages WHERE id = :id")
     suspend fun deleteMessageById(id: Long)
+
+    @Query("UPDATE chat_sessions SET title = :title, updatedAt = :updatedAt WHERE id = :sessionId")
+    suspend fun renameSessionInChatDao(sessionId: Long, title: String, updatedAt: Long)
+
+    @Query(
+        "UPDATE chat_sessions SET updatedAt = :updatedAt, " +
+            "lastMessagePreview = :preview, " +
+            "messageCount = (SELECT COUNT(*) FROM chat_messages WHERE sessionId = :sessionId) " +
+            "WHERE id = :sessionId"
+    )
+    suspend fun refreshSessionActivityInChatDao(sessionId: Long, preview: String, updatedAt: Long)
+
+    @Transaction
+    suspend fun insertMessageAndRefreshSession(
+        message: ChatMessage,
+        preview: String,
+        autoTitle: String?,
+        updatedAt: Long
+    ): Long {
+        val insertedId = insertMessage(message)
+        if (!autoTitle.isNullOrBlank()) {
+            renameSessionInChatDao(message.sessionId, autoTitle, updatedAt)
+        }
+        refreshSessionActivityInChatDao(message.sessionId, preview, updatedAt)
+        return insertedId
+    }
+
+    @Transaction
+    suspend fun deleteMessageAndRefreshSession(
+        sessionId: Long,
+        messageId: Long,
+        updatedAt: Long
+    ) {
+        deleteMessageById(messageId)
+        val latest = getRecentMessagesForSession(sessionId, limit = 1).lastOrNull()
+        val preview = latest?.content
+            ?.replace('\n', ' ')
+            ?.trim()
+            ?.take(110)
+            .orEmpty()
+        refreshSessionActivityInChatDao(sessionId, preview, updatedAt)
+    }
+
+    @Transaction
+    suspend fun clearSessionMessagesAndRefresh(sessionId: Long, updatedAt: Long) {
+        clearSessionMessages(sessionId)
+        refreshSessionActivityInChatDao(sessionId, "", updatedAt)
+    }
 
     @Query("SELECT * FROM chat_messages WHERE content LIKE '%' || :query || '%' ORDER BY timestamp DESC")
     suspend fun searchMessages(query: String): List<ChatMessage>

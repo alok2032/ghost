@@ -17,6 +17,7 @@ class ChatRepository(
     private val sessionDao: ChatSessionDao
 ) {
     private val sessionInitMutex = Mutex()
+    private val writeMutex = Mutex()
 
     fun observeSessions(): Flow<List<ChatSession>> = sessionDao.getAllSessions()
 
@@ -55,7 +56,7 @@ class ChatRepository(
         modelTier: String = AyraPreferences.getSavedModelTier(context),
         projectId: Long? = null,
         assistantId: Long? = null
-    ): ChatSession {
+    ): ChatSession = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val insertedId = sessionDao.insertSession(
             ChatSession(
@@ -71,7 +72,7 @@ class ChatRepository(
             )
         )
         AyraPreferences.setLastActiveSessionId(context, insertedId)
-        return sessionDao.getSessionById(insertedId) ?: ChatSession(
+        sessionDao.getSessionById(insertedId) ?: ChatSession(
             id = insertedId,
             title = title,
             personaMode = personaMode,
@@ -89,74 +90,67 @@ class ChatRepository(
         return target
     }
 
-    suspend fun appendMessage(sessionId: Long, message: ChatMessage): Long {
-        val existingSession = sessionDao.getSessionById(sessionId)
-        val effectiveSessionId = if (existingSession != null) {
-            sessionId
-        } else {
-            ensureActiveSession().id
+    suspend fun appendMessage(sessionId: Long, message: ChatMessage): Long = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            val existingSession = sessionDao.getSessionById(sessionId)
+            val effectiveSessionId = existingSession?.id ?: ensureActiveSession().id
+            val scopedMessage = message.copy(sessionId = effectiveSessionId)
+            val preview = message.content
+                .replace('\n', ' ')
+                .trim()
+                .take(110)
+
+            val sessionBefore = existingSession ?: sessionDao.getSessionById(effectiveSessionId)
+            val autoTitle = if (
+                sessionBefore != null &&
+                message.role == "user" &&
+                sessionBefore.messageCount == 0 &&
+                (sessionBefore.title == "New Conversation" ||
+                    sessionBefore.title == "Ghost Main Chat" ||
+                    sessionBefore.title == "Ayra Main Chat")
+            ) {
+                deriveSessionTitle(message.content)
+            } else {
+                null
+            }
+
+            chatDao.insertMessageAndRefreshSession(
+                message = scopedMessage,
+                preview = preview,
+                autoTitle = autoTitle,
+                updatedAt = message.timestamp
+            )
         }
-        val scopedMessage = message.copy(sessionId = effectiveSessionId)
-        val insertedId = chatDao.insertMessage(scopedMessage)
-
-        val preview = message.content
-            .replace('\n', ' ')
-            .trim()
-            .take(110)
-
-        // Auto-title session from the user's first prompt if it still has a generic default title
-        val session = sessionDao.getSessionById(effectiveSessionId)
-        if (session != null &&
-            message.role == "user" &&
-            session.messageCount == 0 &&
-            (session.title == "New Conversation" || session.title == "Ghost Main Chat" || session.title == "Ayra Main Chat")
-        ) {
-            val autoTitle = deriveSessionTitle(message.content)
-            sessionDao.renameSession(effectiveSessionId, autoTitle, message.timestamp)
-        }
-
-        sessionDao.refreshSessionActivity(
-            sessionId = effectiveSessionId,
-            preview = preview,
-            updatedAt = message.timestamp
-        )
-        return insertedId
     }
 
-    suspend fun clearSession(sessionId: Long) {
-        chatDao.clearSessionMessages(sessionId)
-        sessionDao.refreshSessionActivity(
-            sessionId = sessionId,
-            preview = "",
-            updatedAt = System.currentTimeMillis()
-        )
+    suspend fun clearSession(sessionId: Long) = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            chatDao.clearSessionMessagesAndRefresh(sessionId, System.currentTimeMillis())
+        }
     }
 
     suspend fun deleteMessage(sessionId: Long, messageId: Long) = withContext(Dispatchers.IO) {
-        chatDao.deleteMessageById(messageId)
-        val latest = chatDao.getRecentMessagesForSession(sessionId, limit = 1).lastOrNull()
-        val preview = latest?.content
-            ?.replace('\n', ' ')
-            ?.trim()
-            ?.take(110)
-            .orEmpty()
-        sessionDao.refreshSessionActivity(
-            sessionId = sessionId,
-            preview = preview,
-            updatedAt = System.currentTimeMillis()
-        )
+        writeMutex.withLock {
+            chatDao.deleteMessageAndRefreshSession(
+                sessionId = sessionId,
+                messageId = messageId,
+                updatedAt = System.currentTimeMillis()
+            )
+        }
     }
 
-    suspend fun deleteSession(sessionId: Long): ChatSession {
-        sessionDao.deleteSessionById(sessionId)
-        val fallback = sessionDao.getMostRecentSession()
-            ?: createNewSession(
-                title = "Ayra Main Chat",
-                personaMode = AyraPreferences.getSavedPersona(context),
-                modelTier = AyraPreferences.getSavedModelTier(context)
-            )
-        AyraPreferences.setLastActiveSessionId(context, fallback.id)
-        return fallback
+    suspend fun deleteSession(sessionId: Long): ChatSession = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            sessionDao.deleteSessionById(sessionId)
+            val fallback = sessionDao.getMostRecentSession()
+                ?: createNewSession(
+                    title = "Ayra Main Chat",
+                    personaMode = AyraPreferences.getSavedPersona(context),
+                    modelTier = AyraPreferences.getSavedModelTier(context)
+                )
+            AyraPreferences.setLastActiveSessionId(context, fallback.id)
+            fallback
+        }
     }
 
     suspend fun renameSession(sessionId: Long, newTitle: String) {

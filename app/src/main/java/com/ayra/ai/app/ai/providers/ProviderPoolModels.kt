@@ -73,6 +73,8 @@ internal object ProviderPoolQueryClassifier {
         "president", "governor", "minister", "chairman", "winner",
         "standing", "ranking", "who won", "who is", "who are",
         "ajke", "kal", "notun", "khobor", "ekhon", "samprotik", "taza",
+        "bortoman", "bortomane", "ei muhurte", "ke ache", "ke holo", "dam koto", "khela",
+        "abhi", "kaun hai", "aaj", "taaza",
         "2026", "2027",
         "বর্তমান", "এখনকার", "আজ", "আজকে", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
         "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম",

@@ -90,6 +90,7 @@ fun ChatScreen(
     currentUser: FirebaseUser? = null,
     onSignOut: () -> Unit = {},
     onOpenSecurityCenter: () -> Unit = {},
+    onOpenSavedFiles: () -> Unit = {},
     onOpenDrawer: (() -> Unit)? = null,
     embeddedInWorkspace: Boolean = false,
     modifier: Modifier = Modifier
@@ -141,6 +142,7 @@ fun ChatScreen(
     var selectedDocumentName by remember { mutableStateOf<String?>(null) }
     var selectedDocumentText by remember { mutableStateOf<String?>(null) }
     var selectedDocumentBase64Image by remember { mutableStateOf<String?>(null) }
+    var isParsingDocument by remember { mutableStateOf(false) }
 
     var showClearChatDialog by remember { mutableStateOf(false) }
     var showAttachmentPicker by remember { mutableStateOf(false) }
@@ -286,21 +288,25 @@ fun ChatScreen(
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                val resolved = withContext(Dispatchers.IO) {
-                    StorageHelper.saveMediaToInternalStorage(context, uri, "gallery_img")?.let { Uri.fromFile(it) } ?: uri
+                selectedImageUri = withContext(Dispatchers.IO) {
+                    ChatScreenMediaHelper.saveAttachmentImageToVault(context, uri, "gallery_img")
                 }
-                selectedImageUri = resolved
             }
         }
     }
     val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedDocumentUri = uri
+            isParsingDocument = true
             scope.launch {
-                val parsed = withContext(Dispatchers.IO) { ChatScreenMediaHelper.processSelectedDocument(context, uri, db) }
-                selectedDocumentName = parsed.name
-                selectedDocumentText = parsed.extractedText
-                selectedDocumentBase64Image = parsed.firstPageBase64
+                try {
+                    val parsed = withContext(Dispatchers.IO) { ChatScreenMediaHelper.processSelectedDocument(context, uri, db) }
+                    selectedDocumentName = parsed.name
+                    selectedDocumentText = parsed.extractedText
+                    selectedDocumentBase64Image = parsed.firstPageBase64
+                } finally {
+                    isParsingDocument = false
+                }
             }
         }
     }
@@ -308,23 +314,15 @@ fun ChatScreen(
         val captureUri = tempCameraUri
         if (success && captureUri != null) {
             scope.launch {
-                val resolved = withContext(Dispatchers.IO) {
-                    StorageHelper.saveMediaToInternalStorage(context, captureUri, "cam_img")?.let { Uri.fromFile(it) } ?: captureUri
+                selectedImageUri = withContext(Dispatchers.IO) {
+                    ChatScreenMediaHelper.saveCapturedCameraPhoto(context, captureUri)
                 }
-                selectedImageUri = resolved
             }
         }
     }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
         if (isGranted) {
-            ChatScreenMediaHelper.createCameraCaptureUri(context)
-                .onSuccess { uri ->
-                    tempCameraUri = uri
-                    cameraLauncher.launch(uri)
-                }
-                .onFailure { e ->
-                    Toast.makeText(context, "Camera launch failed: ${e.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
-                }
+            ChatScreenMediaHelper.launchCameraCapture(context, { tempCameraUri = it }, cameraLauncher::launch)
         } else {
             Toast.makeText(context, "Camera permission is required to capture photos", Toast.LENGTH_SHORT).show()
         }
@@ -444,8 +442,12 @@ fun ChatScreen(
                 }
             }
 
-            val autoResult = automationController.tryExecuteAutomation(trimmed)
-            if (autoResult != null && autoResult.executed) {
+            val autoResult = if (automationController.isLocationQuery(trimmed)) {
+                automationController.fetchCurrentLocationResult()
+            } else {
+                automationController.tryExecuteAutomation(trimmed)
+            }
+            if (autoResult != null && (autoResult.executed || autoResult.actionType == "LOCATION_ERROR")) {
                 viewModel.finishSending()
                 viewModel.persistMessage(
                     ChatMessage(role = "assistant", content = autoResult.feedbackMessage, craftType = autoResult.actionType, craftPayload = autoResult.extraData)
@@ -504,7 +506,8 @@ fun ChatScreen(
                 onSessionsClick = { showSessionsSheet = true },
                 onNewSessionClick = { viewModel.createNewSession() },
                 onClearChat = { showClearChatDialog = true },
-                onStopVoice = { voiceManager.stopSpeaking() }
+                onStopVoice = { voiceManager.stopSpeaking() },
+                onOpenSavedFiles = onOpenSavedFiles
             )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -577,9 +580,10 @@ fun ChatScreen(
                 selectedImageUri = selectedImageUri,
                 onClearImage = { selectedImageUri = null },
                 selectedDocumentName = selectedDocumentName,
+                isParsingDocument = isParsingDocument,
                 onClearDocument = {
                     selectedDocumentUri = null; selectedDocumentName = null
-                    selectedDocumentText = null; selectedDocumentBase64Image = null
+                    selectedDocumentText = null; selectedDocumentBase64Image = null; isParsingDocument = false
                 },
                 pendingMemoryCandidate = pendingMemoryCandidate,
                 onDismissMemoryCandidate = { viewModel.dismissPendingMemorySave() },
@@ -672,7 +676,7 @@ fun ChatScreen(
                 isListening = isListening,
                 isRecordingAudio = isRecordingAudio,
                 isTranscribingAudio = isTranscribingAudio,
-                canSendWithAttachment = selectedImageUri != null || selectedDocumentUri != null,
+                canSendWithAttachment = selectedImageUri != null || (selectedDocumentUri != null && !isParsingDocument),
                 isGenerating = isGenerating,
                 onSend = { dispatchPrompt(inputText) },
                 onStop = { viewModel.stopGeneration() },
@@ -733,18 +737,9 @@ fun ChatScreen(
             onDismissAttachmentPicker = { showAttachmentPicker = false },
             onTakePhoto = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                    ChatScreenMediaHelper.createCameraCaptureUri(context)
-                        .onSuccess { uri ->
-                            tempCameraUri = uri
-                            cameraLauncher.launch(uri)
-                        }
-                        .onFailure { e ->
-                            Toast.makeText(context, "Camera launch failed: ${e.localizedMessage ?: "Unknown error"}", Toast.LENGTH_SHORT).show()
-                        }
+                    ChatScreenMediaHelper.launchCameraCapture(context, { tempCameraUri = it }, cameraLauncher::launch)
                 } else {
-                    requestPermissionWithRationale(Manifest.permission.CAMERA) {
-                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                    }
+                    requestPermissionWithRationale(Manifest.permission.CAMERA) { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                 }
             },
             onPickGallery = { galleryLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

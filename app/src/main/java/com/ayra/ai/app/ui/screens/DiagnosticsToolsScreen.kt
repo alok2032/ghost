@@ -95,11 +95,17 @@ private enum class ToolsSubTab(val label: String) {
 fun DiagnosticsToolsScreen(
     onRunPromptInChat: (String) -> Unit,
     onVaultWiped: () -> Unit = {},
+    openFilesNonce: Int = 0,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var activeTab by remember { mutableStateOf(ToolsSubTab.SECURITY) }
+    var activeTab by remember {
+        mutableStateOf(if (openFilesNonce > 0) ToolsSubTab.WORKSPACE else ToolsSubTab.SECURITY)
+    }
+    LaunchedEffect(openFilesNonce) {
+        if (openFilesNonce > 0) activeTab = ToolsSubTab.WORKSPACE
+    }
 
     Column(
         modifier = modifier
@@ -268,8 +274,16 @@ fun DiagnosticsToolsScreen(
     }
 }
 
+private enum class ArtifactFilterCategory(val label: String) {
+    ALL("All"),
+    IMAGES("Images"),
+    DOCS_PDF("Docs & PDFs"),
+    VAULT("Vault 🔒"),
+    EXPORTS_3D("Exports & 3D")
+}
+
 @Composable
-private fun WorkspaceAndBackupPanel(context: android.content.Context) {
+internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
     val scope = rememberCoroutineScope()
     val db = remember { ChatDatabase.getDatabase(context) }
 
@@ -282,6 +296,7 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
     var showFreePoolConsentDialog by remember { mutableStateOf(false) }
     var memoryEnabled by remember { mutableStateOf(AyraPreferences.isMemoryEnabled(context)) }
     var artifacts by remember { mutableStateOf<List<WorkspaceArtifact>>(emptyList()) }
+    var selectedCategory by remember { mutableStateOf(ArtifactFilterCategory.ALL) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
 
     fun reloadArtifacts() {
@@ -645,14 +660,51 @@ private fun WorkspaceAndBackupPanel(context: android.content.Context) {
                 )
             }
 
-            if (artifacts.isEmpty()) {
+            val filteredArtifacts = remember(artifacts, selectedCategory) {
+                when (selectedCategory) {
+                    ArtifactFilterCategory.ALL -> artifacts
+                    ArtifactFilterCategory.IMAGES -> artifacts.filter { art ->
+                        val lower = art.name.lowercase()
+                        lower.contains(".png") || lower.contains(".jpg") || lower.contains(".jpeg") || lower.contains(".webp") || art.folder.contains("images")
+                    }
+                    ArtifactFilterCategory.DOCS_PDF -> artifacts.filter { art ->
+                        val lower = art.name.lowercase()
+                        lower.contains(".pdf") || lower.contains(".doc") || lower.contains(".txt") || lower.contains(".md") || lower.contains(".csv") || art.folder.contains("docs") || art.folder.contains("pdf")
+                    }
+                    ArtifactFilterCategory.VAULT -> artifacts.filter { it.isEncrypted }
+                    ArtifactFilterCategory.EXPORTS_3D -> artifacts.filter { art ->
+                        val lower = art.name.lowercase()
+                        lower.contains(".obj") || lower.contains(".zip") || lower.contains(".mp3") || lower.contains(".wav") || lower.contains(".m4a") || art.folder.contains("3d") || art.folder.contains("exports") || art.folder.contains("code_projects")
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ArtifactFilterCategory.entries.forEach { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = { selectedCategory = cat },
+                        label = { Text(cat.label, fontSize = 11.sp) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_filter_${cat.name.lowercase()}")
+                    )
+                }
+            }
+
+            if (filteredArtifacts.isEmpty()) {
                 Text(
-                    text = "No generated documents, 3D meshes, images, audio, or code ZIPs on disk yet.",
+                    text = if (artifacts.isEmpty()) {
+                        "No generated documents, 3D meshes, images, audio, or code ZIPs on disk yet."
+                    } else {
+                        "No files in ${selectedCategory.label} category."
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
             } else {
-                artifacts.take(40).forEach { item ->
+                filteredArtifacts.forEach { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

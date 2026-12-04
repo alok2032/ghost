@@ -48,8 +48,9 @@ internal object ProviderEnsembleExecutor {
         val namesPreview = ensembleChannels.take(4).joinToString(", ") { it.displayName }
         collector.emit(AyraStreamEvent.Thinking("${domain.title} • Live Search & Ensemble ($namesPreview)"))
 
+        val wikiAwaitMs = if (ProviderPool.isTimeSensitiveQuery(request.prompt)) 5_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
-            withTimeoutOrNull(3_200L) { wikiDeferred.await() } ?: ""
+            withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""
 
         val sysPrompt = ProviderRoutingSupport.resolveSystemPrompt(context, request, domain, wikiContext)

@@ -7,18 +7,29 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.os.CancellationSignal
 import com.ayra.ai.app.vpn.AyraVpnPrivacyController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.regex.Pattern
+import kotlin.coroutines.resume
 
 data class AutomationResult(
     val executed: Boolean,
@@ -835,6 +846,11 @@ class DeviceAutomationController(private val context: Context) {
     }
 
     // --- 8. Location ---
+    fun isLocationQuery(userInput: String): Boolean {
+        if (isEducationalOrInformationalQuery(userInput)) return false
+        return isLocationIntent(userInput.trim().lowercase())
+    }
+
     private fun isLocationIntent(text: String): Boolean {
         if (text.contains("where is") || text.contains("location of") || text.contains("how gps") ||
             text.contains("satellite") || text.contains("explain") || text.contains("what is") ||
@@ -842,8 +858,126 @@ class DeviceAutomationController(private val context: Context) {
             return false
         }
         return text.contains("where am i") || text.contains("my location") || text.contains("what is my location") ||
-                text.contains("current location") || text.contains("kothay achi") || text.contains("আমি কোথায়") ||
+                text.contains("current location") || text.contains("gps coordinates") ||
+                text.contains("kothay achi") || text.contains("আমি কোথায়") ||
                 text.contains("আমি কোথায় আছি") || text.contains("আমার লোকেশন") || text.contains("বর্তমান লোকেশন")
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun findBestLastKnownLocation(lm: LocationManager?): Location? {
+        if (lm == null) return null
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(LocationManager.FUSED_PROVIDER)
+            }
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
+        return providers.mapNotNull { provider ->
+            runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+        }.maxByOrNull { it.time }
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun fetchCurrentLocationResult(timeoutMs: Long = 5_000L): AutomationResult = withContext(Dispatchers.IO) {
+        val hasLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasLoc) {
+            return@withContext AutomationResult(
+                executed = false,
+                actionType = "LOCATION_ERROR",
+                feedbackMessage = "📍 Location permission is required to detect GPS coordinates. / জিপিএস লোকেশন দেখার জন্য লোকেশন পারমিশন প্রয়োজন।"
+            )
+        }
+
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null || !LocationManagerCompat.isLocationEnabled(lm)) {
+            return@withContext AutomationResult(
+                executed = false,
+                actionType = "LOCATION_ERROR",
+                feedbackMessage = "📍 Device Location / GPS is turned OFF. Please enable Location in Android Quick Settings and try again. / ডিভাইসের লোকেশন (GPS) বন্ধ আছে — অনুগ্রহ করে Location চালু করে আবার চেষ্টা করুন।"
+            )
+        }
+
+        val cached = findBestLastKnownLocation(lm)
+        val cachedIsFresh = cached != null && (System.currentTimeMillis() - cached.time) < 120_000L && cached.accuracy <= 200f
+        val activeLoc: Location? = if (cachedIsFresh) {
+            cached
+        } else {
+            val activeProviders = buildList {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false)) {
+                    add(LocationManager.FUSED_PROVIDER)
+                }
+                if (runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
+                    add(LocationManager.NETWORK_PROVIDER)
+                }
+                if (runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+                    add(LocationManager.GPS_PROVIDER)
+                }
+            }
+            val selectedProvider = activeProviders.firstOrNull()
+            if (selectedProvider != null) {
+                withTimeoutOrNull(timeoutMs) {
+                    suspendCancellableCoroutine<Location?> { cont ->
+                        val signal = CancellationSignal()
+                        cont.invokeOnCancellation { signal.cancel() }
+                        try {
+                            LocationManagerCompat.getCurrentLocation(
+                                lm,
+                                selectedProvider,
+                                signal,
+                                Dispatchers.IO.asExecutor()
+                            ) { loc ->
+                                if (cont.isActive) cont.resume(loc)
+                            }
+                        } catch (e: Exception) {
+                            Log.w("DeviceAutomation", "getCurrentLocation failed: ${e.message}")
+                            if (cont.isActive) cont.resume(null)
+                        }
+                    }
+                } ?: cached
+            } else {
+                cached
+            }
+        }
+
+        formatLocationAutomationResult(activeLoc)
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun resolveLocalityLabel(lat: Double, lon: Double): String? = withTimeoutOrNull(1_200L) {
+        runCatching {
+            if (!Geocoder.isPresent()) return@runCatching null
+            val addr = Geocoder(context, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull() ?: return@runCatching null
+            listOfNotNull(addr.subLocality, addr.locality ?: addr.subAdminArea, addr.adminArea, addr.countryName)
+                .distinct()
+                .filter { it.isNotBlank() }
+                .joinToString(", ")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private suspend fun formatLocationAutomationResult(loc: Location?): AutomationResult {
+        if (loc == null) {
+            return AutomationResult(
+                executed = false,
+                actionType = "LOCATION_ERROR",
+                feedbackMessage = "📍 Unable to acquire GPS lock right now. Try moving near a window or ensuring Wi-Fi/GPS scanning is enabled. / বর্তমানে জিপিএস সিগন্যাল পাওয়া যায়নি।"
+            )
+        }
+        val lat = String.format(Locale.US, "%.6f", loc.latitude)
+        val lon = String.format(Locale.US, "%.6f", loc.longitude)
+        val mapUrl = "https://maps.google.com/?q=$lat,$lon"
+        val locality = resolveLocalityLabel(loc.latitude, loc.longitude)
+        val placeLine = locality?.let { "🏙️ **Area:** $it\n" }.orEmpty()
+        val locStr = "Latitude: $lat, Longitude: $lon (Accuracy: ±${loc.accuracy.toInt()}m)"
+        return AutomationResult(
+            executed = true,
+            feedbackMessage = "📍 **Current Device Location**\n$placeLine🧭 $locStr\n🗺️ [Open in Google Maps]($mapUrl)",
+            actionType = "LOCATION",
+            extraData = "$lat,$lon"
+        )
     }
 
     @SuppressLint("MissingPermission")
@@ -859,26 +993,20 @@ class DeviceAutomationController(private val context: Context) {
         if (!hasLoc) {
             return AutomationResult(
                 executed = false,
-                feedbackMessage = "Location permission is required to detect GPS coordinates. / জিপিএস লোকেশন দেখার জন্য লোকেশন পারমিশন প্রয়োজন।"
+                actionType = "LOCATION_ERROR",
+                feedbackMessage = "📍 Location permission is required to detect GPS coordinates. / জিপিএস লোকেশন দেখার জন্য লোকেশন পারমিশন প্রয়োজন।"
             )
         }
 
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        val providers = buildList {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                add(LocationManager.FUSED_PROVIDER)
-            }
-            add(LocationManager.GPS_PROVIDER)
-            add(LocationManager.NETWORK_PROVIDER)
-            add(LocationManager.PASSIVE_PROVIDER)
+        if (lm == null || !LocationManagerCompat.isLocationEnabled(lm)) {
+            return AutomationResult(
+                executed = false,
+                actionType = "LOCATION_ERROR",
+                feedbackMessage = "📍 Device Location / GPS is turned OFF. Please enable Location in Settings."
+            )
         }
-        val loc: Location? = providers.mapNotNull { provider ->
-            try {
-                lm?.getLastKnownLocation(provider)
-            } catch (e: Exception) {
-                null
-            }
-        }.maxByOrNull { it.time }
+        val loc = findBestLastKnownLocation(lm)
 
         return if (loc != null) {
             val lat = loc.latitude
@@ -894,6 +1022,7 @@ class DeviceAutomationController(private val context: Context) {
         } else {
             AutomationResult(
                 executed = false,
+                actionType = "LOCATION_ERROR",
                 feedbackMessage = "📍 Unable to acquire GPS lock. Please check if device GPS / Location services are enabled in Settings. / বর্তমানে জিপিএস লোকেশন পাওয়া যায়নি, দয়া করে ডিভাইসের লোকেশন সার্ভিস অন আছে কিনা চেক করুন।"
             )
         }

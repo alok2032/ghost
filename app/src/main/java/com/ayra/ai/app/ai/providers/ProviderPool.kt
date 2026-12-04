@@ -203,10 +203,11 @@ class ProviderPool @JvmOverloads constructor(
             (AyraAgentOrchestrator.needsLiveWikiGrounding(request.prompt, domain) ||
                 (request.prompt.trim().length >= 8 && AutonomousKnowledgeEngine.tryCalculateMath(request.prompt) == null))
 
+        val isTimeSensitive = isTimeSensitiveQuery(request.prompt)
         supervisorScope {
             val wikiDeferred: Deferred<String>? = if (shouldGroundWiki) {
                 async(Dispatchers.IO) {
-                    withTimeoutOrNull(4_000L) {
+                    withTimeoutOrNull(if (isTimeSensitive) 6_000L else 4_500L) {
                         val wikiJob = async {
                             runCatching {
                                 AutonomousKnowledgeEngine.queryMultiLayerWiki(
@@ -321,8 +322,9 @@ class ProviderPool @JvmOverloads constructor(
         collector: FlowCollector<AyraStreamEvent>,
         priorError: AyraError? = null
     ) {
+        val wikiAwaitMs = if (isTimeSensitiveQuery(request.prompt)) 5_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
-            withTimeoutOrNull(3_200L) { wikiDeferred.await() } ?: ""
+            withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""
 
         val sysPrompt = ProviderRoutingSupport.resolveSystemPrompt(context, request, domain, wikiContext)
@@ -371,6 +373,7 @@ class ProviderPool @JvmOverloads constructor(
             )
             collector.emit(AyraStreamEvent.Thinking("Firebase Gemini ($fbModel) 🌐"))
             val fbStreamed = StringBuilder()
+            var googleSearchGroundingSucceeded = false
             return try {
                 firebaseAiEngine.streamText(
                     prompt = safePrompt,
@@ -378,13 +381,28 @@ class ProviderPool @JvmOverloads constructor(
                     history = request.history,
                     imageBase64 = request.imageBase64,
                     modelName = fbModel,
-                    enableSearchGrounding = !isTrivialGreeting(request.prompt)
+                    enableSearchGrounding = !isTrivialGreeting(request.prompt),
+                    onSearchGroundingOutcome = { usedSearch -> googleSearchGroundingSucceeded = usedSearch }
                 ).collect { chunk ->
                     fbStreamed.append(chunk)
                     collector.emit(AyraStreamEvent.Token(chunk))
                 }
-                val finalFb = ExternalAiProviders.sanitizeModelOutput(fbStreamed.toString())
-                if (finalFb.isNotBlank()) {
+                val rawFb = ExternalAiProviders.sanitizeModelOutput(fbStreamed.toString())
+                if (rawFb.isNotBlank()) {
+                    val ungroundedNote = if (
+                        wikiDeferred != null &&
+                        wikiContext.isBlank() &&
+                        !googleSearchGroundingSucceeded &&
+                        isTimeSensitiveQuery(request.prompt)
+                    ) {
+                        "\n\n_⚠️ Live web search could not be reached right now; please verify time-sensitive facts against current sources._"
+                    } else {
+                        ""
+                    }
+                    if (ungroundedNote.isNotEmpty()) {
+                        collector.emit(AyraStreamEvent.Token(ungroundedNote))
+                    }
+                    val finalFb = rawFb + ungroundedNote
                     val resp = ProviderResponse(
                         text = finalFb,
                         modelUsed = "$fbModel (Firebase AI) ⚡",

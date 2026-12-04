@@ -40,7 +40,8 @@ import java.io.FileOutputStream
 
 data class FirebaseTextResult(
     val text: String,
-    val error: Exception? = null
+    val error: Exception? = null,
+    val usedGoogleSearchGrounding: Boolean = false
 )
 
 sealed class FirebaseImageResult {
@@ -315,7 +316,11 @@ class FirebaseAiEngine(private val context: Context?) {
                         val sourcesSuffix = formatGroundingSourcesBlock(response, existingText = rawText)
                         val finalText = if (sourcesSuffix.isNotBlank()) "$rawText$sourcesSuffix" else rawText
                         AiUsageTracker.recordCall(context, AiProviderType.GEMINI, true, elapsed)
-                        return@withContext FirebaseTextResult(text = finalText, error = null)
+                        return@withContext FirebaseTextResult(
+                            text = finalText,
+                            error = null,
+                            usedGoogleSearchGrounding = useSearch
+                        )
                     }
                 } catch (e: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
@@ -372,7 +377,8 @@ class FirebaseAiEngine(private val context: Context?) {
         history: List<ChatMessage> = emptyList(),
         imageBase64: String? = null,
         modelName: String = MODEL_FLASH,
-        enableSearchGrounding: Boolean = false
+        enableSearchGrounding: Boolean = false,
+        onSearchGroundingOutcome: ((Boolean) -> Unit)? = null
     ): Flow<String> = flow {
         if (!isAvailable(context)) {
             throw IllegalStateException("Firebase AI Logic is not available or disabled in Local-Only mode.")
@@ -402,10 +408,14 @@ class FirebaseAiEngine(private val context: Context?) {
             var emittedAny = false
             val streamedSoFar = StringBuilder()
             var lastChunkResponse: com.google.firebase.ai.type.GenerateContentResponse? = null
+            var bestGroundingResponse: com.google.firebase.ai.type.GenerateContentResponse? = null
             val attemptTimeout = if (useSearch) STREAM_SEARCH_TIMEOUT_MS else TEXT_TIMEOUT_MS
             withTimeout(attemptTimeout) {
                 model.generateContentStream(inputContent).collect { chunk ->
                     lastChunkResponse = chunk
+                    if (chunk.candidates.firstOrNull()?.groundingMetadata?.groundingChunks?.isNotEmpty() == true) {
+                        bestGroundingResponse = chunk
+                    }
                     val txt = chunk.text
                     if (!txt.isNullOrEmpty()) {
                         emittedAny = true
@@ -416,7 +426,10 @@ class FirebaseAiEngine(private val context: Context?) {
                 }
             }
             if (emittedAny && useSearch) {
-                val sourcesSuffix = formatGroundingSourcesBlock(lastChunkResponse, existingText = streamedSoFar.toString())
+                val sourcesSuffix = formatGroundingSourcesBlock(
+                    bestGroundingResponse ?: lastChunkResponse,
+                    existingText = streamedSoFar.toString()
+                )
                 if (sourcesSuffix.isNotBlank()) {
                     emit(sourcesSuffix)
                 }
@@ -424,6 +437,7 @@ class FirebaseAiEngine(private val context: Context?) {
             val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             if (emittedAny) {
                 AiUsageTracker.recordCall(context, AiProviderType.GEMINI, true, elapsed)
+                onSearchGroundingOutcome?.invoke(useSearch)
             }
             return emittedAny
         }
@@ -488,6 +502,7 @@ class FirebaseAiEngine(private val context: Context?) {
                 if (unaryText.isNotBlank()) {
                     val elapsed = (System.currentTimeMillis() - unaryStart).coerceAtLeast(1L)
                     AiUsageTracker.recordCall(context, AiProviderType.GEMINI, true, elapsed)
+                    onSearchGroundingOutcome?.invoke(false)
                     emit(unaryText)
                     return@flow
                 }

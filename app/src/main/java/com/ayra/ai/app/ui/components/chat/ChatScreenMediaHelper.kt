@@ -2,8 +2,13 @@ package com.ayra.ai.app.ui.components.chat
 
 import android.Manifest
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.FileProvider
 import com.ayra.ai.app.ai.FirebaseAiEngine
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
@@ -11,8 +16,11 @@ import com.ayra.ai.app.ai.rag.DocumentRagEngine
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.StorageHelper
+import com.ayra.ai.app.security.AndroidHardeningHelper
 import com.ayra.ai.app.voice.UserSentiment
 import com.ayra.ai.app.voice.VoiceAssistantManager
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 internal data class ProcessedDocumentAttachment(
@@ -86,6 +94,48 @@ internal object ChatScreenMediaHelper {
         val exportsDir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
         val photoFile = File(exportsDir, "camera_capture_${System.currentTimeMillis()}.jpg")
         FileProvider.getUriForFile(context, "com.ayra.ai.app.fileprovider", photoFile)
+    }
+
+    fun launchCameraCapture(
+        context: Context,
+        onUriCreated: (Uri) -> Unit,
+        onLaunchCamera: (Uri) -> Unit
+    ) {
+        createCameraCaptureUri(context)
+            .onSuccess { uri ->
+                onUriCreated(uri)
+                runCatching { onLaunchCamera(uri) }.onFailure { err ->
+                    android.widget.Toast.makeText(
+                        context,
+                        "No camera app available: ${err.localizedMessage ?: "Unavailable"}",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .onFailure { e ->
+                android.widget.Toast.makeText(
+                    context,
+                    "Camera launch failed: ${e.localizedMessage ?: "Unknown error"}",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+    }
+
+    fun saveAttachmentImageToVault(context: Context, uri: Uri, prefix: String): Uri {
+        return StorageHelper.saveMediaToInternalStorage(context, uri, prefix)?.let { Uri.fromFile(it) } ?: uri
+    }
+
+    fun saveCapturedCameraPhoto(context: Context, captureUri: Uri): Uri {
+        val storedUri = saveAttachmentImageToVault(context, captureUri, "cam_img")
+        val lastSeg = captureUri.lastPathSegment
+        if (!lastSeg.isNullOrBlank()) {
+            val exportsDir = File(context.cacheDir, "exports")
+            val candidate = File(exportsDir, File(lastSeg).name)
+            if (candidate.exists() && storedUri != captureUri) {
+                AndroidHardeningHelper.secureWipeFile(candidate)
+            }
+        }
+        return storedUri
     }
 
     suspend fun processSelectedDocument(
@@ -170,12 +220,84 @@ internal object ChatScreenMediaHelper {
     ): String? {
         if (!attachedUriStr.isNullOrBlank()) {
             return runCatching {
-                StorageHelper.openReadableAttachmentStream(context, attachedUriStr)?.use { stream ->
-                    android.util.Base64.encodeToString(stream.readBytes(), android.util.Base64.NO_WRAP)
-                }
+                val rawBytes = StorageHelper.openReadableAttachmentStream(context, attachedUriStr)?.use { stream ->
+                    stream.readBytes()
+                } ?: return@runCatching null
+                val compressed = compressImageBytesForVision(rawBytes)
+                android.util.Base64.encodeToString(compressed, android.util.Base64.NO_WRAP)
+            }.onFailure { err ->
+                Log.w("ChatScreenMediaHelper", "Failed loading attachment Base64: ${err.message}")
             }.getOrNull()
         }
         return docBase64Image?.takeIf { it.isNotBlank() }
+    }
+
+    internal fun compressImageBytesForVision(rawBytes: ByteArray, maxDimensionPx: Int = 1600): ByteArray {
+        if (rawBytes.isEmpty()) return rawBytes
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpts)
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) {
+            // Non-raster or synthetic unit-test fixture bytes: enforce safe payload cap
+            return if (rawBytes.size <= 2_000_000) rawBytes else rawBytes.copyOf(2_000_000)
+        }
+
+        var sampleSize = 1
+        while ((boundsOpts.outWidth / sampleSize) > maxDimensionPx * 2 ||
+            (boundsOpts.outHeight / sampleSize) > maxDimensionPx * 2
+        ) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+            ?: return if (rawBytes.size <= 2_000_000) rawBytes else rawBytes.copyOf(2_000_000)
+
+        var workingBitmap = decoded
+        try {
+            val orientation = runCatching {
+                ExifInterface(ByteArrayInputStream(rawBytes))
+                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val rotationDegrees = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rotationDegrees != 0f) {
+                val matrix = Matrix().apply { postRotate(rotationDegrees) }
+                val rotated = Bitmap.createBitmap(workingBitmap, 0, 0, workingBitmap.width, workingBitmap.height, matrix, true)
+                if (rotated !== workingBitmap) {
+                    workingBitmap.recycle()
+                    workingBitmap = rotated
+                }
+            }
+
+            val maxSide = maxOf(workingBitmap.width, workingBitmap.height)
+            if (maxSide > maxDimensionPx) {
+                val scale = maxDimensionPx.toFloat() / maxSide.toFloat()
+                val targetW = (workingBitmap.width * scale).toInt().coerceAtLeast(1)
+                val targetH = (workingBitmap.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(workingBitmap, targetW, targetH, true)
+                if (scaled !== workingBitmap) {
+                    workingBitmap.recycle()
+                    workingBitmap = scaled
+                }
+            }
+
+            val out = ByteArrayOutputStream()
+            workingBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            var result = out.toByteArray()
+            if (result.size > 1_200_000) {
+                out.reset()
+                workingBitmap.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                result = out.toByteArray()
+            }
+            return result
+        } finally {
+            if (!workingBitmap.isRecycled) workingBitmap.recycle()
+        }
     }
 
     fun speakIfAutoEnabled(

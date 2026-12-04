@@ -287,24 +287,75 @@ object DocumentParsers {
             searchIdx = endTag + 9
         }
 
+        fun unescapePdfLiteral(raw: String): String {
+            if (!raw.contains('\\')) return raw
+            val out = StringBuilder(raw.length)
+            var i = 0
+            while (i < raw.length) {
+                val ch = raw[i]
+                if (ch == '\\' && i + 1 < raw.length) {
+                    when (val next = raw[i + 1]) {
+                        'n' -> out.append('\n')
+                        'r' -> out.append('\r')
+                        't' -> out.append('\t')
+                        'b' -> out.append('\b')
+                        'f' -> out.append('\u000C')
+                        '\\', '(', ')' -> out.append(next)
+                        else -> out.append(next)
+                    }
+                    i += 2
+                } else {
+                    out.append(ch)
+                    i++
+                }
+            }
+            return out.toString()
+        }
+
+        fun decodePdfHexToken(hex: String): String {
+            val clean = hex.replace(Regex("[^0-9A-Fa-f]"), "")
+            if (clean.length < 2) return ""
+            val padded = if (clean.length % 2 == 1) "${clean}0" else clean
+            val raw = ByteArray(padded.length / 2) { idx ->
+                padded.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+            }
+            return if (raw.size >= 2 && raw[0] == 0xFE.toByte() && raw[1] == 0xFF.toByte()) {
+                String(raw, 2, raw.size - 2, Charsets.UTF_16BE)
+            } else {
+                String(raw, Charsets.ISO_8859_1)
+            }
+        }
+
         val sb = StringBuilder()
-        val tjRegex = Pattern.compile("\\(([^()\\\\]*)\\)\\s*(?:Tj|')")
+        val tjRegex = Pattern.compile("\\(((?:\\\\.|[^()\\\\])*)\\)\\s*(?:Tj|')")
+        val hexTjRegex = Pattern.compile("<([0-9A-Fa-f\\s]+)>\\s*(?:Tj|')")
         val arrayRegex = Pattern.compile("\\[([^\\]]*)\\]\\s*TJ")
-        val innerRegex = Pattern.compile("\\(([^()\\\\]*)\\)")
+        val innerRegex = Pattern.compile("\\(((?:\\\\.|[^()\\\\])*)\\)|<([0-9A-Fa-f\\s]+)>")
 
         sources.forEach { src ->
             val matcher = tjRegex.matcher(src)
             while (matcher.find()) {
-                val token = matcher.group(1)?.trim()
-                if (!token.isNullOrBlank()) sb.append(token).append(" ")
+                val token = unescapePdfLiteral(matcher.group(1).orEmpty()).trim()
+                if (token.isNotBlank()) sb.append(token).append(" ")
+            }
+            val hexMatcher = hexTjRegex.matcher(src)
+            while (hexMatcher.find()) {
+                val token = decodePdfHexToken(hexMatcher.group(1).orEmpty()).trim()
+                if (token.isNotBlank()) sb.append(token).append(" ")
             }
             val arrayMatcher = arrayRegex.matcher(src)
             while (arrayMatcher.find()) {
                 val inner = arrayMatcher.group(1) ?: ""
                 val innerMatcher = innerRegex.matcher(inner)
                 while (innerMatcher.find()) {
-                    val part = innerMatcher.group(1)?.trim()
-                    if (!part.isNullOrBlank()) sb.append(part).append(" ")
+                    val lit = innerMatcher.group(1)
+                    val hex = innerMatcher.group(2)
+                    val part = when {
+                        lit != null -> unescapePdfLiteral(lit).trim()
+                        hex != null -> decodePdfHexToken(hex).trim()
+                        else -> ""
+                    }
+                    if (part.isNotBlank()) sb.append(part).append(" ")
                 }
             }
         }

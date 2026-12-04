@@ -193,19 +193,25 @@ object AutonomousKnowledgeEngine {
 
         val newsDeferred = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async ""
-            withTimeoutOrNull(2600L) {
-                fetchLiveNewsAndCurrentEvents(topic.ifBlank { cleanPrompt }, isBengali, httpClient).first
+            withTimeoutOrNull(4800L) {
+                val gnJob = async {
+                    runCatching { fetchGoogleNewsRss(cleanPrompt, isBengali, httpClient).first }.getOrDefault("")
+                }
+                val hnJob = async {
+                    runCatching { fetchHackerNewsAlgolia(topic.ifBlank { cleanPrompt }, httpClient).first }.getOrDefault("")
+                }
+                listOf(gnJob.await(), hnJob.await()).filter { it.isNotBlank() }.joinToString("\n\n")
             } ?: ""
         }
 
         val wikiDeferred = async(Dispatchers.IO) {
-            withTimeoutOrNull(2400L) {
+            withTimeoutOrNull(4500L) {
                 queryLiveWebKnowledge(cleanPrompt, isBengali, httpClient, wikipediaBaseUrl)
             } ?: ""
         }
 
         val ddgDeferred = async(Dispatchers.IO) {
-            withTimeoutOrNull(2000L) {
+            withTimeoutOrNull(3800L) {
                 fetchDuckDuckGoInstantAnswer(topic, httpClient, ddgBaseUrl)
             } ?: ""
         }
@@ -383,21 +389,30 @@ object AutonomousKnowledgeEngine {
 
         val newsDef = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async Pair("", emptyList<WikiCitation>())
-            withTimeoutOrNull(2500L) { fetchLiveNewsAndCurrentEvents(topic, isBengali, httpClient) }
-                ?: Pair("", emptyList())
+            withTimeoutOrNull(4800L) {
+                val gnJob = async {
+                    runCatching { fetchGoogleNewsRss(cleanPrompt, isBengali, httpClient) }.getOrDefault(Pair("", emptyList()))
+                }
+                val hnJob = async {
+                    runCatching { fetchHackerNewsAlgolia(topic.ifBlank { cleanPrompt }, httpClient) }.getOrDefault(Pair("", emptyList()))
+                }
+                val (gnText, gnCits) = gnJob.await()
+                val (hnText, hnCits) = hnJob.await()
+                Pair(listOf(gnText, hnText).filter { it.isNotBlank() }.joinToString("\n\n"), gnCits + hnCits)
+            } ?: Pair("", emptyList())
         }
         val wikiDef = async(Dispatchers.IO) {
             if (!wantSurface) return@async ""
-            withTimeoutOrNull(2000L) { queryLiveWebKnowledge(cleanPrompt, isBengali, httpClient, wikipediaBaseUrl) } ?: ""
+            withTimeoutOrNull(4500L) { queryLiveWebKnowledge(cleanPrompt, isBengali, httpClient, wikipediaBaseUrl) } ?: ""
         }
         val wikidataDef = async(Dispatchers.IO) {
             if (!wantSurface) return@async Pair("", emptyList<WikiCitation>())
-            withTimeoutOrNull(1800L) { fetchWikidataEntities(topic, isBengali, httpClient, wikidataBaseUrl) }
+            withTimeoutOrNull(3200L) { fetchWikidataEntities(topic, isBengali, httpClient, wikidataBaseUrl) }
                 ?: Pair("", emptyList())
         }
         val ddgDef = async(Dispatchers.IO) {
             if (!wantSurface) return@async ""
-            withTimeoutOrNull(1600L) { fetchDuckDuckGoInstantAnswer(topic, httpClient, ddgBaseUrl) } ?: ""
+            withTimeoutOrNull(3800L) { fetchDuckDuckGoInstantAnswer(topic, httpClient, ddgBaseUrl) } ?: ""
         }
         val deepAcademicDef = async(Dispatchers.IO) {
             if (!wantDeep || !wantsDeepAcademic) return@async ""
@@ -505,11 +520,22 @@ object AutonomousKnowledgeEngine {
         baseUrlOverride: String? = null
     ): Pair<String, List<WikiCitation>> {
         return try {
-            val cleanQuery = query.trim().ifBlank { if (isBengali) "Bangladesh World News" else "Top World News" }
+            val cleanQuery = query.trim().ifBlank { if (isBengali) "India Bangladesh World News" else "Top World News" }
+            val lower = cleanQuery.lowercase(Locale.ROOT)
+            val isIndiaContext = listOf(
+                "india", "west bengal", "kolkata", "delhi", "mumbai", "chennai", "bengaluru",
+                "hyderabad", "mamata", "modi", "tmc", "bjp", "rbi", "rupee", "inr", "ipl", "bcci",
+                "পশ্চিমবঙ্গ", "কলকাতা", "ভারত"
+            ).any { lower.contains(it) }
             val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
             val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                 ?: "https://news.google.com/"
-            val localeParams = if (isBengali) "hl=bn&gl=BD&ceid=BD:bn" else "hl=en-US&gl=US&ceid=US:en"
+            val localeParams = when {
+                isBengali && isIndiaContext -> "hl=bn&gl=IN&ceid=IN:bn"
+                isBengali -> "hl=bn&gl=BD&ceid=BD:bn"
+                isIndiaContext -> "hl=en-IN&gl=IN&ceid=IN:en"
+                else -> "hl=en-US&gl=US&ceid=US:en"
+            }
             val url = "${base}rss/search?q=$encoded&$localeParams"
             val req = Request.Builder()
                 .url(url)
@@ -534,6 +560,7 @@ object AutonomousKnowledgeEngine {
                 var itemTitle = ""
                 var itemLink = ""
                 var itemDate = ""
+                var itemDesc = ""
                 var count = 0
 
                 var eventType = parser.eventType
@@ -546,6 +573,7 @@ object AutonomousKnowledgeEngine {
                                 itemTitle = ""
                                 itemLink = ""
                                 itemDate = ""
+                                itemDesc = ""
                             }
                         }
                         XmlPullParser.TEXT -> if (inItem) {
@@ -554,6 +582,7 @@ object AutonomousKnowledgeEngine {
                                 "title" -> itemTitle += txt
                                 "link" -> itemLink += txt
                                 "pubdate" -> itemDate += txt
+                                "description" -> itemDesc += txt
                             }
                         }
                         XmlPullParser.END_TAG -> {
@@ -566,9 +595,15 @@ object AutonomousKnowledgeEngine {
                                 val safeLink = itemLink.trim()
                                 val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(itemDate)
                                     .replace(WHITESPACE_REGEX, " ").trim()
+                                val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                                    decodeHtmlEntities(itemDesc).replace(Regex("<[^>]+>"), " ")
+                                ).replace(WHITESPACE_REGEX, " ").trim().take(180)
                                 if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
                                     sb.append("• **").append(safeTitle).append("**")
                                     if (safeDate.isNotBlank()) sb.append(" (").append(safeDate).append(")")
+                                    if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
+                                        sb.append(" — ").append(plainDesc)
+                                    }
                                     sb.append("\n")
                                     citations.add(WikiCitation(safeTitle.take(90), safeLink, "Google News Live"))
                                     count++
@@ -873,7 +908,7 @@ object AutonomousKnowledgeEngine {
                 val encoded = URLEncoder.encode(term, "UTF-8")
                 val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                     ?: "https://$lang.wikipedia.org/"
-                val searchUrl = "${base}w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&format=json"
+                val searchUrl = "${base}w/api.php?action=query&generator=search&gsrsearch=$encoded&gsrlimit=2&prop=extracts&exintro=1&explaintext=1&format=json"
                 val req = Request.Builder()
                     .url(searchUrl)
                     .header("User-Agent", USER_AGENT)
@@ -886,12 +921,24 @@ object AutonomousKnowledgeEngine {
                     val body = resp.readBounded()
                     val root = JSONObject(body)
                     val pages = root.optJSONObject("query")?.optJSONObject("pages") ?: return null
-                    val firstKey = pages.keys().asSequence().firstOrNull() ?: return null
-                    if (firstKey == "-1") return null
-                    val pageObj = pages.getJSONObject(firstKey)
-                    val title = pageObj.optString("title", term)
-                    val extract = pageObj.optString("extract", "").trim()
-                    if (extract.length >= 25) Pair(title, extract) else null
+                    val candidates = mutableListOf<Pair<String, String>>()
+                    val keys = pages.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k == "-1") continue
+                        val pageObj = pages.optJSONObject(k) ?: continue
+                        val title = pageObj.optString("title", term)
+                        val extract = pageObj.optString("extract", "").trim()
+                        if (extract.length >= 25) candidates.add(Pair(title, extract))
+                    }
+                    if (candidates.isEmpty()) return null
+                    val primary = candidates.first()
+                    val secondary = candidates.getOrNull(1)
+                    if (secondary != null && primary.second.length < 180) {
+                        Pair(primary.first, "${primary.second}\n\n${secondary.first}: ${secondary.second}")
+                    } else {
+                        primary
+                    }
                 }
             } catch (_: Exception) { null }
         }

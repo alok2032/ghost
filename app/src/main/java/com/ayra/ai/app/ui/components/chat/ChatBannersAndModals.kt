@@ -78,6 +78,7 @@ internal fun ChatAttachmentPreviewBanners(
     selectedImageUri: Uri?,
     onClearImage: () -> Unit,
     selectedDocumentName: String?,
+    isParsingDocument: Boolean = false,
     onClearDocument: () -> Unit,
     pendingMemoryCandidate: MemoryCandidate?,
     onDismissMemoryCandidate: () -> Unit,
@@ -94,7 +95,11 @@ internal fun ChatAttachmentPreviewBanners(
     audioAmplitude: Float,
     onCancelAudioRecording: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     if (selectedImageUri != null) {
+        val previewModel = remember(selectedImageUri) {
+            StorageHelper.resolveCoilImageModel(context, selectedImageUri.toString())
+        }
         Box(
             modifier = Modifier
                 .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -102,15 +107,16 @@ internal fun ChatAttachmentPreviewBanners(
                 .background(GlassSurfaceDark)
                 .border(1.dp, NeonCyan, RoundedCornerShape(12.dp))
                 .padding(6.dp)
+                .testTag("image_attachment_banner")
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AsyncImage(
-                    model = selectedImageUri,
+                    model = previewModel,
                     contentDescription = "Selected Image",
                     modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
                     contentScale = ContentScale.Crop
                 )
-                Text("Visual attachment ready", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                Text("Visual attachment ready (Vault encrypted)", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 IconButton(onClick = onClearImage, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Remove", tint = NeonRose)
                 }
@@ -118,7 +124,7 @@ internal fun ChatAttachmentPreviewBanners(
         }
     }
 
-    if (selectedDocumentName != null) {
+    if (selectedDocumentName != null || isParsingDocument) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -127,12 +133,26 @@ internal fun ChatAttachmentPreviewBanners(
                 .background(GlassSurfaceDark)
                 .border(1.dp, NeonCyan.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("document_attachment_banner")
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Description, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(selectedDocumentName, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                    Text("Ready for Q&A, summary, editing & insights", color = TextSecondary, fontSize = 10.sp)
+                    Text(
+                        text = selectedDocumentName ?: "Reading attached file...",
+                        color = TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = if (isParsingDocument) {
+                            "Extracting text & saving copy to Vault..."
+                        } else {
+                            "Ready for Q&A, summary, editing & insights"
+                        },
+                        color = if (isParsingDocument) NeonCyan else TextSecondary,
+                        fontSize = 10.sp
+                    )
                 }
                 IconButton(onClick = onClearDocument, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Remove", tint = NeonRose, modifier = Modifier.size(18.dp))

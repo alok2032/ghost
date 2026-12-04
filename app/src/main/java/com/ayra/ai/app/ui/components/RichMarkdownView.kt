@@ -51,45 +51,67 @@ private sealed class MdBlock {
     data class Paragraph(val text: String) : MdBlock()
 }
 
+private fun normalizeMarkdownLine(rawLine: String): String {
+    return rawLine
+        .replace("\u200B", "")
+        .replace("\uFEFF", "")
+        .replace("\u00A0", " ")
+}
+
+private val HEADING_REGEX = Regex("^(#{1,6})\\s*(.+)$")
+private val TRIPLE_LEADING_BOLD_LINE_REGEX = Regex("^\\*{3}([^*\\s].*\\*{2}.*)$")
+private val ORDERED_LIST_REGEX = Regex("^\\d+\\.\\s+.*")
+private val UNBALANCED_TRIPLE_BOLD_REGEX = Regex("\\*{3}([^*\\n]+?)\\*{2}(?!\\*)")
+
 private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
     val result = mutableListOf<MdBlock>()
     val lines = raw.replace("\r\n", "\n").split("\n")
     var i = 0
     while (i < lines.size) {
-        val line = lines[i]
+        val line = normalizeMarkdownLine(lines[i])
         val trimmed = line.trim()
+        val headingMatch = HEADING_REGEX.matchEntire(trimmed)
+        val isHeading = headingMatch != null && (
+            headingMatch.groupValues[1].length >= 2 ||
+                trimmed.startsWith("# ")
+            )
         when {
             trimmed.startsWith("```") -> {
                 val lang = trimmed.removePrefix("```").trim().ifBlank { "code" }
                 val codeLines = mutableListOf<String>()
                 i++
-                while (i < lines.size && !lines[i].trim().startsWith("```")) {
+                while (i < lines.size && !normalizeMarkdownLine(lines[i]).trim().startsWith("```")) {
                     codeLines.add(lines[i])
                     i++
                 }
                 result.add(MdBlock.CodeBlock(lang, codeLines.joinToString("\n")))
             }
             trimmed == "---" || trimmed == "***" -> result.add(MdBlock.Divider)
-            trimmed.startsWith("#### ") -> result.add(MdBlock.Heading(4, trimmed.removePrefix("#### ").trim()))
-            trimmed.startsWith("### ") -> result.add(MdBlock.Heading(3, trimmed.removePrefix("### ").trim()))
-            trimmed.startsWith("## ") -> result.add(MdBlock.Heading(2, trimmed.removePrefix("## ").trim()))
-            trimmed.startsWith("# ") -> result.add(MdBlock.Heading(1, trimmed.removePrefix("# ").trim()))
+            isHeading -> {
+                val level = headingMatch.groupValues[1].length.coerceIn(1, 4)
+                val body = headingMatch.groupValues[2].trim()
+                if (body.isNotEmpty()) {
+                    result.add(MdBlock.Heading(level, body))
+                }
+            }
             trimmed.startsWith("> ") -> result.add(MdBlock.Quote(trimmed.removePrefix("> ").trim()))
             trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") -> {
                 result.add(MdBlock.Bullet("•", trimmed.drop(2).trim()))
             }
-            Regex("^\\*{3}[^*\\s].*\\*{2}.*").matches(trimmed) -> {
-                result.add(MdBlock.Bullet("•", trimmed.drop(1).trim()))
+            TRIPLE_LEADING_BOLD_LINE_REGEX.matches(trimmed) -> {
+                val afterStar = trimmed.drop(1).trim()
+                val fixed = UNBALANCED_TRIPLE_BOLD_REGEX.replace(afterStar) { "**${it.groupValues[1]}**" }
+                result.add(MdBlock.Bullet("•", fixed))
             }
-            Regex("^\\d+\\.\\s+.*").matches(trimmed) -> {
+            ORDERED_LIST_REGEX.matches(trimmed) -> {
                 val numPrefix = trimmed.substringBefore(".") + "."
                 val body = trimmed.substringAfter(".").trim()
                 result.add(MdBlock.Bullet(numPrefix, body))
             }
             trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.count { it == '|' } >= 2 -> {
                 val tableRows = mutableListOf<List<String>>()
-                while (i < lines.size && lines[i].trim().startsWith("|")) {
-                    val rowLine = lines[i].trim()
+                while (i < lines.size && normalizeMarkdownLine(lines[i]).trim().startsWith("|")) {
+                    val rowLine = normalizeMarkdownLine(lines[i]).trim()
                     if (!Regex("^\\|[\\s\\-:|]+\\|$").matches(rowLine)) {
                         val cells = rowLine.trim('|').split("|").map { it.trim() }
                         tableRows.add(cells)
@@ -104,13 +126,16 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
             trimmed.isNotBlank() -> {
                 val paraLines = mutableListOf(line)
                 while (i + 1 < lines.size) {
-                    val next = lines[i + 1].trim()
-                    if (next.isBlank() || next.startsWith("```") || next.startsWith("#") ||
-                        next.startsWith("> ") || next.startsWith("- ") || next.startsWith("* ") ||
+                    val next = normalizeMarkdownLine(lines[i + 1]).trim()
+                    if (next.isBlank() || next.startsWith("```") || next.startsWith("##") ||
+                        next.startsWith("# ") || next.startsWith("> ") || next.startsWith("- ") ||
+                        next.startsWith("* ") || next.startsWith("• ") ||
+                        TRIPLE_LEADING_BOLD_LINE_REGEX.matches(next) ||
+                        ORDERED_LIST_REGEX.matches(next) ||
                         next.startsWith("|") || next == "---"
                     ) break
                     i++
-                    paraLines.add(lines[i])
+                    paraLines.add(normalizeMarkdownLine(lines[i]))
                 }
                 result.add(MdBlock.Paragraph(paraLines.joinToString("\n")))
             }
@@ -127,14 +152,17 @@ private fun buildInlineAnnotated(
     codeBg: Color
 ): AnnotatedString {
     val uriHandler = LocalUriHandler.current
-    return remember(text, accent, codeBg) {
+    val normalizedText = remember(text) {
+        UNBALANCED_TRIPLE_BOLD_REGEX.replace(text) { "**${it.groupValues[1]}**" }
+    }
+    return remember(normalizedText, accent, codeBg) {
         buildAnnotatedString {
             val mdLinkRegex = Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")
             val tokenRegex = Regex("(\\[[^\\]]+]\\(https?://[^)\\s]+\\)|\\*\\*\\*[^*]+\\*\\*\\*|\\*\\*[^*]+\\*\\*|\\*[^*\\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
             var cursor = 0
-            tokenRegex.findAll(text).forEach { match ->
+            tokenRegex.findAll(normalizedText).forEach { match ->
                 if (match.range.first > cursor) {
-                    append(text.substring(cursor, match.range.first))
+                    append(normalizedText.substring(cursor, match.range.first))
                 }
                 val token = match.value
                 val mdLinkMatch = mdLinkRegex.matchEntire(token)
@@ -208,8 +236,8 @@ private fun buildInlineAnnotated(
                 }
                 cursor = match.range.last + 1
             }
-            if (cursor < text.length) {
-                append(text.substring(cursor))
+            if (cursor < normalizedText.length) {
+                append(normalizedText.substring(cursor))
             }
         }
     }

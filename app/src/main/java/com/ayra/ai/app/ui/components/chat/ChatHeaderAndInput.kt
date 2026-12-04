@@ -98,6 +98,7 @@ internal fun GlassHeaderBar(
     onOpenDrawer: (() -> Unit)? = null,
     onLogoClick: () -> Unit,
     onSessionsClick: () -> Unit = {},
+    onOpenSavedFiles: () -> Unit = {},
     onNewSessionClick: () -> Unit = {},
     onClearChat: () -> Unit,
     onStopVoice: () -> Unit
@@ -126,7 +127,7 @@ internal fun GlassHeaderBar(
     val statusSubtitle = when {
         isListening -> "Listening... 🎙️"
         isSpeaking -> if (currentPersona == "GF_COMPANION") {
-            "Speaking • ${currentSentiment.emoji} 🔊"
+            "Speaking • ${currentSentiment.emoji}"
         } else {
             "Speaking 🔊"
         }
@@ -135,7 +136,7 @@ internal fun GlassHeaderBar(
         else -> "Ready • Ask anything"
     }
 
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 4.dp)
@@ -151,184 +152,216 @@ internal fun GlassHeaderBar(
                 ),
                 RoundedCornerShape(16.dp)
             )
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
-        if (onOpenDrawer != null) {
-            IconButton(
-                onClick = onOpenDrawer,
-                modifier = Modifier.size(48.dp).testTag("chat_open_drawer_button")
-            ) {
-                Icon(Icons.Default.Menu, contentDescription = "Open Workspace Menu", tint = NeonCyan)
-            }
-        }
+        val compactOverflowNewChat = maxWidth < 324.dp && isSpeaking && onOpenDrawer != null
+        val orbSize = if (maxWidth < 324.dp) 30.dp else 34.dp
 
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { onLogoClick() }
-                .padding(end = 4.dp)
-                .testTag("ayra_logo_button"),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            if (currentPersona == "GF_COMPANION")
-                                listOf(NeonRose, NeonPurple, Color.Black)
-                            else
-                                listOf(NeonCyan, NeonPurple, Color.Black)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = "Ayra AI Control Center & Settings",
-                    tint = Color.Black,
-                    modifier = Modifier.size(17.dp)
-                )
+            if (onOpenDrawer != null) {
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.size(48.dp).testTag("chat_open_drawer_button")
+                ) {
+                    Icon(Icons.Default.Menu, contentDescription = "Open Workspace Menu", tint = NeonCyan)
+                }
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
-
-            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                val showInlineBadge = maxWidth >= 118.dp
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.Center
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onLogoClick() }
+                    .padding(end = 4.dp)
+                    .testTag("ayra_logo_button"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(orbSize)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                if (currentPersona == "GF_COMPANION")
+                                    listOf(NeonRose, NeonPurple, Color.Black)
+                                else
+                                    listOf(NeonCyan, NeonPurple, Color.Black)
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Row(
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = "Ayra AI Control Center & Settings",
+                        tint = Color.Black,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                    val showInlineBadge = !isSpeaking && maxWidth >= 148.dp
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        verticalArrangement = Arrangement.Center
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = "Ayra AI",
+                                style = MaterialTheme.typography.titleMedium.copy(brush = animatedGradient),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = if (showInlineBadge) 15.sp else 14.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("header_brand_title")
+                            )
+
+                            if (showInlineBadge) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(Color(0xFF131B2E).copy(alpha = 0.9f))
+                                        .border(0.9.dp, animatedGradient, RoundedCornerShape(7.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .testTag("header_by_alok_badge")
+                                ) {
+                                    Text(
+                                        text = "By Alok",
+                                        style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.3.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                }
+                            }
+                        }
+
                         Text(
-                            text = "Ayra AI",
-                            style = MaterialTheme.typography.titleMedium.copy(brush = animatedGradient),
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (showInlineBadge) 15.sp else 14.5.sp,
+                            text = if (showInlineBadge) statusSubtitle else "By Alok • $statusSubtitle",
+                            style = MaterialTheme.typography.bodySmall.copy(brush = animatedGradient),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("header_brand_title")
+                            modifier = Modifier.testTag("header_status_subtitle")
                         )
-
-                        if (showInlineBadge) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(Color(0xFF131B2E).copy(alpha = 0.9f))
-                                    .border(0.9.dp, animatedGradient, RoundedCornerShape(7.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                    .testTag("header_by_alok_badge")
-                            ) {
-                                Text(
-                                    text = "By Alok",
-                                    style = MaterialTheme.typography.labelSmall.copy(brush = animatedGradient),
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.3.sp,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
                     }
-
-                    Text(
-                        text = if (showInlineBadge) statusSubtitle else "By Alok • $statusSubtitle",
-                        style = MaterialTheme.typography.bodySmall.copy(brush = animatedGradient),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("header_status_subtitle")
-                    )
                 }
             }
-        }
 
-        if (isSpeaking) {
-            IconButton(
-                onClick = onStopVoice,
-                modifier = Modifier.size(48.dp).testTag("header_mute_voice_button")
-            ) {
-                Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Mute voice", tint = NeonRose)
-            }
-        }
-
-        IconButton(
-            onClick = onNewSessionClick,
-            modifier = Modifier.size(48.dp).testTag("new_chat_session_button")
-        ) {
-            Icon(Icons.Default.AddComment, contentDescription = "New conversation", tint = NeonPurple)
-        }
-
-        Box {
-            IconButton(
-                onClick = {
-                    autoSpeakEnabled = AyraPreferences.isAutoSpeakEnabled(context)
-                    showHeaderMenu = true
-                },
-                modifier = Modifier.size(48.dp).testTag("chat_header_more_button")
-            ) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More chat actions", tint = TextSecondary)
+            if (isSpeaking) {
+                IconButton(
+                    onClick = onStopVoice,
+                    modifier = Modifier.size(48.dp).testTag("header_mute_voice_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Mute voice", tint = NeonRose)
+                }
             }
 
-            DropdownMenu(
-                expanded = showHeaderMenu,
-                onDismissRequest = { showHeaderMenu = false },
-                containerColor = Color(0xFF131B2E)
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Chat History / Sessions", color = NeonCyan, fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null, tint = NeonCyan) },
-                    modifier = Modifier.testTag("chat_sessions_button"),
+            if (!compactOverflowNewChat) {
+                IconButton(
+                    onClick = onNewSessionClick,
+                    modifier = Modifier.size(48.dp).testTag("new_chat_session_button")
+                ) {
+                    Icon(Icons.Default.AddComment, contentDescription = "New conversation", tint = NeonPurple)
+                }
+            }
+
+            Box {
+                IconButton(
                     onClick = {
-                        showHeaderMenu = false
-                        onSessionsClick()
-                    }
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = if (autoSpeakEnabled) "Auto-Speak: ON (Tap to mute)" else "Auto-Speak: OFF",
-                            color = if (autoSpeakEnabled) NeonCyan else TextPrimary,
-                            fontSize = 13.sp
-                        )
+                        autoSpeakEnabled = AyraPreferences.isAutoSpeakEnabled(context)
+                        showHeaderMenu = true
                     },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (autoSpeakEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                            contentDescription = null,
-                            tint = if (autoSpeakEnabled) NeonCyan else TextSecondary
+                    modifier = Modifier.size(48.dp).testTag("chat_header_more_button")
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More chat actions", tint = TextSecondary)
+                }
+
+                DropdownMenu(
+                    expanded = showHeaderMenu,
+                    onDismissRequest = { showHeaderMenu = false },
+                    containerColor = Color(0xFF131B2E)
+                ) {
+                    if (compactOverflowNewChat) {
+                        DropdownMenuItem(
+                            text = { Text("New Conversation", color = NeonPurple, fontSize = 13.sp) },
+                            leadingIcon = { Icon(Icons.Default.AddComment, contentDescription = null, tint = NeonPurple) },
+                            modifier = Modifier.testTag("new_chat_session_button"),
+                            onClick = {
+                                showHeaderMenu = false
+                                onNewSessionClick()
+                            }
                         )
-                    },
-                    modifier = Modifier.testTag("header_auto_speak_menu_item"),
-                    onClick = {
-                        val next = !autoSpeakEnabled
-                        AyraPreferences.setAutoSpeakEnabled(context, next)
-                        autoSpeakEnabled = next
-                        if (!next) onStopVoice()
-                        showHeaderMenu = false
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Clear Current Chat", color = NeonRose, fontSize = 13.sp) },
-                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = NeonRose) },
-                    modifier = Modifier.testTag("header_clear_chat_menu_item"),
-                    onClick = {
-                        showHeaderMenu = false
-                        onClearChat()
-                    }
-                )
+                    DropdownMenuItem(
+                        text = { Text("Chat History / Sessions", color = NeonCyan, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null, tint = NeonCyan) },
+                        modifier = Modifier.testTag("chat_sessions_button"),
+                        onClick = {
+                            showHeaderMenu = false
+                            onSessionsClick()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Saved Files & Vault Storage", color = TextPrimary, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = NeonPurple) },
+                        modifier = Modifier.testTag("header_saved_files_menu_item"),
+                        onClick = {
+                            showHeaderMenu = false
+                            onOpenSavedFiles()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (autoSpeakEnabled) "Auto-Speak: ON (Tap to mute)" else "Auto-Speak: OFF",
+                                color = if (autoSpeakEnabled) NeonCyan else TextPrimary,
+                                fontSize = 13.sp
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (autoSpeakEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = null,
+                                tint = if (autoSpeakEnabled) NeonCyan else TextSecondary
+                            )
+                        },
+                        modifier = Modifier.testTag("header_auto_speak_menu_item"),
+                        onClick = {
+                            val next = !autoSpeakEnabled
+                            AyraPreferences.setAutoSpeakEnabled(context, next)
+                            autoSpeakEnabled = next
+                            if (!next) onStopVoice()
+                            showHeaderMenu = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Clear Current Chat", color = NeonRose, fontSize = 13.sp) },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = NeonRose) },
+                        modifier = Modifier.testTag("header_clear_chat_menu_item"),
+                        onClick = {
+                            showHeaderMenu = false
+                            onClearChat()
+                        }
+                    )
+                }
             }
         }
     }
@@ -852,11 +885,10 @@ internal fun AssistantGeneratingIndicator(
         }
 
         if (!streamingText.isNullOrBlank()) {
-            Text(
-                text = streamingText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
-                lineHeight = 20.sp
+            com.ayra.ai.app.ui.components.RichMarkdownView(
+                content = streamingText,
+                onCopyCode = {},
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
