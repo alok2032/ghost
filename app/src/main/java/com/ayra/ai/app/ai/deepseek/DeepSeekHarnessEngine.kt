@@ -28,7 +28,7 @@ class DeepSeekHarnessEngine(private val context: Context? = null) {
         val parsed = queryDeepSeek(prompt)
         AiResponse(
             text = if (parsed.reasoningChain.isNotBlank()) {
-                "🧠 **DeepSeek V4 Pro Chain-of-Thought Reasoning**:\n> ${parsed.reasoningChain.replace("\n", "\n> ")}\n\n${parsed.finalAnswer}"
+                "🧠 **DeepSeek Reasoner Chain-of-Thought Reasoning**:\n> ${parsed.reasoningChain.replace("\n", "\n> ")}\n\n${parsed.finalAnswer}"
             } else {
                 parsed.finalAnswer
             },
@@ -37,7 +37,7 @@ class DeepSeekHarnessEngine(private val context: Context? = null) {
     }
 
     suspend fun queryDeepSeek(prompt: String): DeepSeekHarnessResponse = withContext(Dispatchers.IO) {
-        val systemPrompt = "You are DeepSeek V4 Pro. Use rigorous step-by-step chain-of-thought reasoning before arriving at conclusions. Wrap internal thinking in <think>...</think> tags, followed by your final answer in the user's language."
+        val systemPrompt = "You are DeepSeek Reasoner. Use rigorous step-by-step chain-of-thought reasoning before arriving at conclusions. Wrap internal thinking in <think>...</think> tags, followed by your final answer in the user's language."
 
         val useDirectDeepSeek = externalProviders.isProviderConfigured(AiProviderType.DEEPSEEK)
         val resp = try {
@@ -70,7 +70,7 @@ class DeepSeekHarnessEngine(private val context: Context? = null) {
         DeepSeekHarnessResponse(
             reasoningChain = reasoning,
             finalAnswer = if (answer.isNotBlank()) answer else rawText,
-            modelUsed = "DeepSeek V4 Pro Chain-of-Thought (${resp.modelUsed}) 🔬"
+            modelUsed = "DeepSeek Reasoner Chain-of-Thought (${resp.modelUsed}) 🔬"
         )
     }
 }

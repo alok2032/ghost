@@ -54,8 +54,17 @@ class AiComparisonEngine(
         if (firebaseEngine != null && context != null && FirebaseAiEngine.isAvailable(context)) {
             list.add(
                 ArenaTarget(
+                    id = "fb_gemini_4_hydrogen",
+                    displayName = "Gemini 4 Hydrogen",
+                    providerName = "Firebase AI Logic",
+                    isFirebase = true,
+                    firebaseModelId = FirebaseAiEngine.MODEL_HYDROGEN
+                )
+            )
+            list.add(
+                ArenaTarget(
                     id = "fb_gemini_3_6_flash",
-                    displayName = "Gemini 3.6 Flash",
+                    displayName = "Gemini 3.8 Flash",
                     providerName = "Firebase AI Logic",
                     isFirebase = true,
                     firebaseModelId = FirebaseAiEngine.MODEL_FLASH

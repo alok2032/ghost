@@ -282,7 +282,7 @@ class AyraComposeUiTest {
 
         assertTrue(AyraPreferences.hasExternalAiConsent(context))
         composeRule.onNodeWithTag("provider_status_badge_groq").performScrollTo().assertIsDisplayed().assertTextEquals("Active ✓")
-        composeRule.onNodeWithText("NVIDIA • Llama 3.3 70B Instruct (Verified Default)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("NVIDIA NIM Unified API Key (All Models)").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -366,7 +366,7 @@ class AyraComposeUiTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("backend_gateway_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("NVIDIA • Llama 3.3 70B Instruct (Verified Default)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("NVIDIA NIM Unified API Key (All Models)").performScrollTo().assertIsDisplayed()
 
         // Clearing an API key opens confirmation dialog instead of wiping on single tap
         composeRule.onNodeWithTag("provider_key_clear_groq").performScrollTo().assertIsEnabled().performClick()

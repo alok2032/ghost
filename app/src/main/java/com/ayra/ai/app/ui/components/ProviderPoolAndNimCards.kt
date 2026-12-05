@@ -59,155 +59,50 @@ fun NvidiaNimMultiKeySection(
     editsLocked: Boolean = false,
     onKeyChanged: () -> Unit = {}
 ) {
-    fun nimStatusBadge(key: String): String? = when {
-        key.isBlank() -> "Not set"
+    val activeKey = AyraPreferences.getNvidiaKey(context)
+    val badgeLabel = when {
+        activeKey.isBlank() -> "Not set"
         isLocalOnly -> "Local-Only Blocked"
         !hasExternalConsent -> "Enable Consent"
         else -> "Active ✓"
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SpecializedIntegrationKeyCard(
-            context = context,
-            title = "NVIDIA • Llama 3.3 70B Instruct (Verified Default)",
-            description = "Verified NVIDIA NIM default model (meta/llama-3.3-70b-instruct) for general chat, coding & multilingual tasks.",
-            portalLabel = "NVIDIA Build",
-            portalUrl = "https://build.nvidia.com",
-            icon = Icons.Default.Key,
-            initialKey = AyraPreferences.getNvidiaKey(context),
-            placeholder = "nvapi-...",
-            testTagPrefix = "nim_llama",
-            statusBadgeOverride = nimStatusBadge(AyraPreferences.getNvidiaKey(context)),
-            editsLocked = editsLocked,
-            onSave = {
-                AyraPreferences.setNvidiaKey(context, it)
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onClear = {
-                AyraPreferences.setNvidiaKey(context, "")
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onTest = { key ->
-                ExternalAiProviders(context).testProviderConnection(
-                    AiProviderType.NVIDIA_NIM,
-                    customKey = key,
-                    customModel = ExternalAiProviders.NVIDIA_LLAMA_MODEL
-                )
-            }
-        )
-        SpecializedIntegrationKeyCard(
-            context = context,
-            title = "NVIDIA • MiniMax M3.1 Flash (Vision + Fast)",
-            description = "Dedicated NVIDIA NIM endpoint for multimodal image inspection & ultra-fast dialogue.",
-            portalLabel = "NVIDIA Build",
-            portalUrl = "https://build.nvidia.com",
-            icon = Icons.Default.Key,
-            initialKey = AyraPreferences.getNvidiaMinimaxKey(context),
-            placeholder = "nvapi-...",
-            testTagPrefix = "nim_minimax",
-            statusBadgeOverride = nimStatusBadge(AyraPreferences.getNvidiaMinimaxKey(context)),
-            editsLocked = editsLocked,
-            onSave = {
-                AyraPreferences.setNvidiaMinimaxKey(context, it)
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onClear = {
-                AyraPreferences.setNvidiaMinimaxKey(context, "")
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onTest = { key ->
-                ExternalAiProviders(context).testProviderConnection(
-                    AiProviderType.NVIDIA_NIM,
-                    customKey = key,
-                    customModel = ExternalAiProviders.NVIDIA_MINIMAX_MODEL
-                )
-            }
-        )
-        SpecializedIntegrationKeyCard(
-            context = context,
-            title = "NVIDIA • GLM 5.3 Flash (Coding & Math)",
-            description = "Specialist NIM channel for clean code synthesis, algorithms, and structured math.",
-            portalLabel = "NVIDIA Build",
-            portalUrl = "https://build.nvidia.com",
-            icon = Icons.Default.Key,
-            initialKey = AyraPreferences.getNvidiaGlmKey(context),
-            placeholder = "nvapi-...",
-            testTagPrefix = "nim_glm",
-            statusBadgeOverride = nimStatusBadge(AyraPreferences.getNvidiaGlmKey(context)),
-            editsLocked = editsLocked,
-            onSave = {
-                AyraPreferences.setNvidiaGlmKey(context, it)
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onClear = {
-                AyraPreferences.setNvidiaGlmKey(context, "")
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onTest = { key ->
-                ExternalAiProviders(context).testProviderConnection(
-                    AiProviderType.NVIDIA_NIM,
-                    customKey = key,
-                    customModel = ExternalAiProviders.NVIDIA_GLM_MODEL
-                )
-            }
-        )
-        SpecializedIntegrationKeyCard(
-            context = context,
-            title = "NVIDIA • Meta Muse 30B (Creative & Chat)",
-            description = "Dedicated 30B expressive multilingual prose, story, and natural companion engine.",
-            portalLabel = "NVIDIA Build",
-            portalUrl = "https://build.nvidia.com",
-            icon = Icons.Default.Key,
-            initialKey = AyraPreferences.getNvidiaMuseKey(context),
-            placeholder = "nvapi-...",
-            testTagPrefix = "nim_muse",
-            statusBadgeOverride = nimStatusBadge(AyraPreferences.getNvidiaMuseKey(context)),
-            editsLocked = editsLocked,
-            onSave = {
-                AyraPreferences.setNvidiaMuseKey(context, it)
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onClear = {
-                AyraPreferences.setNvidiaMuseKey(context, "")
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onTest = { key ->
-                ExternalAiProviders(context).testProviderConnection(
-                    AiProviderType.NVIDIA_NIM,
-                    customKey = key,
-                    customModel = ExternalAiProviders.NVIDIA_MUSE_MODEL
-                )
-            }
-        )
-        SpecializedIntegrationKeyCard(
-            context = context,
-            title = "NVIDIA • Gemma 4 31B IT (Deep Reasoning)",
-            description = "High-capacity 31B reasoning, science, and document comprehension specialist.",
-            portalLabel = "NVIDIA Build",
-            portalUrl = "https://build.nvidia.com",
-            icon = Icons.Default.Key,
-            initialKey = AyraPreferences.getNvidiaGemmaKey(context),
-            placeholder = "nvapi-...",
-            testTagPrefix = "nim_gemma",
-            statusBadgeOverride = nimStatusBadge(AyraPreferences.getNvidiaGemmaKey(context)),
-            editsLocked = editsLocked,
-            onSave = {
-                AyraPreferences.setNvidiaGemmaKey(context, it)
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onClear = {
-                AyraPreferences.setNvidiaGemmaKey(context, "")
-                invalidateNvidiaNim(context, onKeyChanged)
-            },
-            onTest = { key ->
-                ExternalAiProviders(context).testProviderConnection(
-                    AiProviderType.NVIDIA_NIM,
-                    customKey = key,
-                    customModel = ExternalAiProviders.NVIDIA_GEMMA_MODEL
-                )
-            }
-        )
-    }
+    SpecializedIntegrationKeyCard(
+        context = context,
+        title = "NVIDIA NIM Unified API Key (All Models)",
+        description = "Single nvapi-... key powers Llama 3.3 70B Instruct plus MiniMax M3.1 Flash, GLM 5.3 Flash, Meta Muse 30B, and Gemma 4 31B.",
+        portalLabel = "NVIDIA Build",
+        portalUrl = "https://build.nvidia.com",
+        icon = Icons.Default.Key,
+        initialKey = activeKey,
+        placeholder = "nvapi-...",
+        testTagPrefix = "nim_unified",
+        statusBadgeOverride = badgeLabel,
+        editsLocked = editsLocked,
+        onSave = {
+            AyraPreferences.setNvidiaKey(context, it)
+            AyraPreferences.setNvidiaMinimaxKey(context, "")
+            AyraPreferences.setNvidiaGlmKey(context, "")
+            AyraPreferences.setNvidiaMuseKey(context, "")
+            AyraPreferences.setNvidiaGemmaKey(context, "")
+            invalidateNvidiaNim(context, onKeyChanged)
+        },
+        onClear = {
+            AyraPreferences.setNvidiaKey(context, "")
+            AyraPreferences.setNvidiaMinimaxKey(context, "")
+            AyraPreferences.setNvidiaGlmKey(context, "")
+            AyraPreferences.setNvidiaMuseKey(context, "")
+            AyraPreferences.setNvidiaGemmaKey(context, "")
+            invalidateNvidiaNim(context, onKeyChanged)
+        },
+        onTest = { key ->
+            ExternalAiProviders(context).testProviderConnection(
+                AiProviderType.NVIDIA_NIM,
+                customKey = key,
+                customModel = ExternalAiProviders.NVIDIA_LLAMA_MODEL
+            )
+        }
+    )
 }
 
 @Composable

@@ -185,7 +185,7 @@ class AuditStabilizationRegressionTest {
                 httpClient = client,
                 baseUrlOverride = server.url("/gemini/").toString(),
                 turns = listOf(ChatTurn("user", "Unsafe test")),
-                model = "gemini-3.6-flash",
+                model = "gemini-3.8-flash",
                 apiKey = "AIza-test",
                 withSearchGrounding = false
             )
@@ -206,7 +206,7 @@ class AuditStabilizationRegressionTest {
                 httpClient = client,
                 baseUrlOverride = server.url("/gemini/").toString(),
                 turns = listOf(ChatTurn("user", "Hi")),
-                model = "gemini-3.6-flash",
+                model = "gemini-3.8-flash",
                 apiKey = "AIza-test",
                 withSearchGrounding = false
             )

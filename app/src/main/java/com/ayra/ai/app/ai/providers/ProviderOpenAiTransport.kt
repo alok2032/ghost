@@ -169,6 +169,127 @@ internal object ProviderOpenAiTransport {
         }
     }
 
+    internal fun usesMaxCompletionTokens(provider: AiProviderType, model: String): Boolean {
+        val m = model.trim().lowercase()
+        return provider == AiProviderType.OPENAI ||
+            m.startsWith("gpt-5") ||
+            m.startsWith("gpt-6") ||
+            m.startsWith("o1") ||
+            m.startsWith("o3") ||
+            m.startsWith("o4")
+    }
+
+    private fun resolvePerplexityAgentEndpoint(baseUrl: String): String {
+        val trimmed = baseUrl.trimEnd('/')
+        return if (trimmed.endsWith("/v1")) {
+            "$trimmed/agent"
+        } else {
+            "$trimmed/v1/agent"
+        }
+    }
+
+    internal fun buildPerplexityAgentPayload(
+        model: String,
+        turns: List<ChatTurn>,
+        maxTokens: Int,
+        stream: Boolean
+    ): JSONObject {
+        val instructions = turns
+            .filter { it.role.equals("system", ignoreCase = true) || it.role.equals("developer", ignoreCase = true) }
+            .mapNotNull { it.content.trim().takeIf(String::isNotBlank) }
+            .joinToString("\n\n")
+
+        val dialogTurns = turns.filterNot {
+            it.role.equals("system", ignoreCase = true) || it.role.equals("developer", ignoreCase = true)
+        }
+        val inputText = when {
+            dialogTurns.isEmpty() -> ""
+            dialogTurns.size == 1 -> dialogTurns.first().content
+            else -> dialogTurns.joinToString("\n\n") { turn ->
+                val label = if (turn.role.equals("assistant", ignoreCase = true)) "Assistant" else "User"
+                "$label: ${turn.content}"
+            }
+        }
+
+        return JSONObject().apply {
+            put("model", model)
+            if (instructions.isNotBlank()) {
+                put("instructions", instructions)
+            }
+            put("input", inputText)
+            put("max_output_tokens", maxTokens)
+            if (stream) {
+                put("stream", true)
+            }
+        }
+    }
+
+    internal fun extractPerplexityAgentTextAndCitations(json: JSONObject): String {
+        val textSegments = mutableListOf<String>()
+        val citations = linkedMapOf<String, String>()
+
+        fun collectAnnotations(arr: JSONArray?) {
+            if (arr == null) return
+            for (i in 0 until arr.length()) {
+                val ann = arr.optJSONObject(i) ?: continue
+                val url = ann.optString("url", "").trim()
+                if (url.startsWith("https://") || url.startsWith("http://")) {
+                    val title = ann.optString("title", "").trim().ifBlank { url }
+                    citations.putIfAbsent(url, title)
+                }
+            }
+        }
+
+        val outputArr = json.optJSONArray("output")
+        if (outputArr != null) {
+            for (i in 0 until outputArr.length()) {
+                val item = outputArr.optJSONObject(i) ?: continue
+                val contentArr = item.optJSONArray("content")
+                if (contentArr != null) {
+                    for (j in 0 until contentArr.length()) {
+                        val part = contentArr.optJSONObject(j) ?: continue
+                        val txt = part.optString("text", "").trim()
+                        if (txt.isNotBlank()) textSegments.add(txt)
+                        collectAnnotations(part.optJSONArray("annotations"))
+                    }
+                } else {
+                    val txt = item.optString("text", "").trim()
+                    if (txt.isNotBlank()) textSegments.add(txt)
+                }
+            }
+        }
+
+        val topOutputText = json.optString("output_text", "").trim()
+        val combinedText = if (textSegments.isNotEmpty()) {
+            textSegments.joinToString("\n\n")
+        } else {
+            topOutputText
+        }
+        val cleaned = ExternalAiProviders.sanitizeModelOutput(combinedText)
+
+        val topCitations = json.optJSONArray("citations")
+        if (topCitations != null) {
+            for (i in 0 until topCitations.length()) {
+                val url = topCitations.optString(i, "").trim()
+                if (url.startsWith("https://") || url.startsWith("http://")) {
+                    citations.putIfAbsent(url, url)
+                }
+            }
+        }
+
+        if (cleaned.isBlank()) return ""
+        val newCitations = citations.filterKeys { url -> !cleaned.contains(url, ignoreCase = true) }
+        if (newCitations.isEmpty()) return cleaned
+        return buildString {
+            append(cleaned)
+            append("\n\n### Sources\n")
+            newCitations.forEach { (url, title) ->
+                val safeTitle = title.replace("[", "(").replace("]", ")")
+                append("• [").append(safeTitle).append("](").append(url).append(")\n")
+            }
+        }.trimEnd()
+    }
+
     fun callOpenAiCompatible(
         client: OkHttpClient,
         context: Context?,
@@ -183,15 +304,26 @@ internal object ProviderOpenAiTransport {
     ): String {
         val baseUrl = getBaseUrlForProvider(provider, context, baseUrlOverrides)
         validateEndpointIfLocal(provider, context, baseUrl, hasCustomClient || baseUrlOverrides.isNotEmpty())
-        val endpoint = "${baseUrl}chat/completions"
+        val isPerplexity = provider == AiProviderType.PERPLEXITY
+        val endpoint = if (isPerplexity) resolvePerplexityAgentEndpoint(baseUrl) else "${baseUrl}chat/completions"
 
-        val requestJson = JSONObject().apply {
-            put("model", model)
-            put("messages", buildOpenAiMessages(provider, model, turns))
-            put("max_tokens", maxTokens)
-            if (!model.contains("reasoner") && !model.contains("astra") && !model.contains("v4-pro") && !model.contains("o1") && !model.contains("o3")) {
-                put("temperature", 0.65)
-                put("top_p", 0.95)
+        val requestJson = if (isPerplexity) {
+            buildPerplexityAgentPayload(model = model, turns = turns, maxTokens = maxTokens, stream = false)
+        } else {
+            JSONObject().apply {
+                put("model", model)
+                put("messages", buildOpenAiMessages(provider, model, turns))
+                if (usesMaxCompletionTokens(provider, model)) {
+                    put("max_completion_tokens", maxTokens)
+                } else {
+                    put("max_tokens", maxTokens)
+                }
+                if (!model.contains("reasoner") && !model.contains("astra") && !model.contains("v4-pro") &&
+                    !model.contains("o1") && !model.contains("o3") && !model.contains("o4")
+                ) {
+                    put("temperature", 0.65)
+                    put("top_p", 0.95)
+                }
             }
         }
 
@@ -224,6 +356,10 @@ internal object ProviderOpenAiTransport {
 
             val json = JSONObject(response.readBounded())
             throwIfOpenAiInlineError(json, provider, model)
+            if (isPerplexity) {
+                val agentText = extractPerplexityAgentTextAndCitations(json)
+                if (agentText.isNotBlank()) return agentText
+            }
             val choices = json.optJSONArray("choices")
             if (choices != null && choices.length() > 0) {
                 val message = choices.getJSONObject(0).optJSONObject("message")
@@ -263,12 +399,18 @@ internal object ProviderOpenAiTransport {
         val requestJson = JSONObject().apply {
             put("model", model)
             put("messages", buildOpenAiMessages(provider, model, turns))
-            put("max_tokens", maxTokens)
+            if (usesMaxCompletionTokens(provider, model)) {
+                put("max_completion_tokens", maxTokens)
+            } else {
+                put("max_tokens", maxTokens)
+            }
             if (toolsArray.length() > 0) {
                 put("tools", toolsArray)
                 put("tool_choice", "auto")
             }
-            if (!model.contains("reasoner") && !model.contains("astra") && !model.contains("v4-pro") && !model.contains("o1") && !model.contains("o3")) {
+            if (!model.contains("reasoner") && !model.contains("astra") && !model.contains("v4-pro") &&
+                !model.contains("o1") && !model.contains("o3") && !model.contains("o4")
+            ) {
                 put("temperature", 0.3)
             }
         }
@@ -329,13 +471,22 @@ internal object ProviderOpenAiTransport {
     ) {
         val baseUrl = getBaseUrlForProvider(provider, context, baseUrlOverrides)
         validateEndpointIfLocal(provider, context, baseUrl, hasCustomClient || baseUrlOverrides.isNotEmpty())
-        val endpoint = "${baseUrl}chat/completions"
+        val isPerplexity = provider == AiProviderType.PERPLEXITY
+        val endpoint = if (isPerplexity) resolvePerplexityAgentEndpoint(baseUrl) else "${baseUrl}chat/completions"
 
-        val requestJson = JSONObject().apply {
-            put("model", model)
-            put("messages", buildOpenAiMessages(provider, model, turns))
-            put("max_tokens", maxTokens)
-            put("stream", true)
+        val requestJson = if (isPerplexity) {
+            buildPerplexityAgentPayload(model = model, turns = turns, maxTokens = maxTokens, stream = true)
+        } else {
+            JSONObject().apply {
+                put("model", model)
+                put("messages", buildOpenAiMessages(provider, model, turns))
+                if (usesMaxCompletionTokens(provider, model)) {
+                    put("max_completion_tokens", maxTokens)
+                } else {
+                    put("max_tokens", maxTokens)
+                }
+                put("stream", true)
+            }
         }
 
         val reqBuilder = Request.Builder()
@@ -374,6 +525,26 @@ internal object ProviderOpenAiTransport {
                         try {
                             val json = JSONObject(data)
                             throwIfOpenAiInlineError(json, provider, model)
+                            val eventType = json.optString("type", "")
+                            if (eventType == "response.output_text.delta") {
+                                val deltaText = json.optString("delta", "")
+                                if (deltaText.isNotEmpty()) {
+                                    emittedAnySse = true
+                                    collector.emit(deltaText)
+                                }
+                                continue
+                            }
+                            if (eventType == "response.completed") {
+                                if (!emittedAnySse) {
+                                    val completedObj = json.optJSONObject("response") ?: json
+                                    val completedText = extractPerplexityAgentTextAndCitations(completedObj)
+                                    if (completedText.isNotBlank()) {
+                                        emittedAnySse = true
+                                        collector.emit(completedText)
+                                    }
+                                }
+                                continue
+                            }
                             val choices = json.optJSONArray("choices")
                             if (choices != null && choices.length() > 0) {
                                 val delta = choices.getJSONObject(0).optJSONObject("delta")
@@ -415,6 +586,13 @@ internal object ProviderOpenAiTransport {
                 try {
                     val json = JSONObject(rawFallbackBuffer.toString().trim())
                     throwIfOpenAiInlineError(json, provider, model)
+                    if (isPerplexity) {
+                        val agentText = extractPerplexityAgentTextAndCitations(json)
+                        if (agentText.isNotEmpty()) {
+                            collector.emit(agentText)
+                            return
+                        }
+                    }
                     val choices = json.optJSONArray("choices")
                     if (choices != null && choices.length() > 0) {
                         val message = choices.getJSONObject(0).optJSONObject("message")

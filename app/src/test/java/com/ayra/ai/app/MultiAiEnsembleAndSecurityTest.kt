@@ -151,7 +151,7 @@ class MultiAiEnsembleAndSecurityTest {
                 requestedPaths.add(path)
                 observedGoogHeaders.add(request.getHeader("x-goog-api-key") ?: "")
 
-                return if (path.contains("gemini-3.6-flash:generateContent")) {
+                return if (path.contains("gemini-3.8-flash:generateContent")) {
                     MockResponse().setResponseCode(404).setBody("""{"error":{"message":"Not found"}}""")
                 } else {
                     val geminiOk = JSONObject().apply {
@@ -177,7 +177,7 @@ class MultiAiEnsembleAndSecurityTest {
         val result = providers.callChannel(flashChannel, listOf(ChatTurn("user", "Hello")), withSearchGrounding = false)
 
         assertEquals("Gemini 3.5 Flash Lite Recovered Answer", result)
-        assertTrue(requestedPaths.any { it.contains("gemini-3.6-flash:generateContent") })
+        assertTrue(requestedPaths.any { it.contains("gemini-3.8-flash:generateContent") })
         assertTrue(requestedPaths.any { it.contains("gemini-3.5-flash-lite:generateContent") })
         assertTrue(observedGoogHeaders.all { it == "gemini-unit-secret" })
     }

@@ -215,10 +215,10 @@ fun AiRoutingAndMemoryCard(context: Context, editsLocked: Boolean = false) {
     val routingModes = remember {
         listOf(
             Triple(ModelTier.AUTO.id, "Auto ⚡", "Adaptive selection"),
-            Triple("quality", "Best Quality 👑", "Gemini 3.1 Pro / Claude 5.5"),
-            Triple("fast", "Ultra Fast 🚀", "Gemini 3.6 Flash / Groq"),
-            Triple(ModelTier.OPEN_WEIGHTS.id, "Open-Weights 🌐", "Local Ollama / OpenRouter Qwen"),
-            Triple("reasoning", "Deep Reasoning 🧠", "DeepSeek V4 Pro / GPT-6.2 Astra"),
+            Triple("quality", "Best Quality 👑", "Gemini 4 Argon / Claude 5.5"),
+            Triple("fast", "Ultra Fast 🚀", "Gemini 4 Hydrogen / Groq"),
+            Triple(ModelTier.OPEN_WEIGHTS.id, "Open-Weights 🌐", "Local Ollama / OpenRouter Gemma"),
+            Triple("reasoning", "Deep Reasoning 🧠", "DeepSeek Reasoner / GPT-6.2 Astra"),
             Triple("coding", "Coding & STEM 💻", "GLM 5.3 / Codestral"),
             Triple("local", "Private LAN 🏠", "Local Ollama / LM Studio")
         )

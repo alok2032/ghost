@@ -47,7 +47,7 @@ sealed class DirectImageResult {
 /**
  * Direct BYOK Image Generation & Editing Studio Client supporting:
  * - Google AI Studio Gemini native image generation & editing (`x-goog-api-key`)
- * - OpenAI `/v1/images/generations` & `/v1/images/edits` (`gpt-image-1` -> `dall-e-3`)
+ * - OpenAI `/v1/images/generations` & `/v1/images/edits` (`gpt-image-2.6-sunburst` -> `gpt-image-2.6-flare` -> `dall-e-3`)
  * - Hugging Face Inference API (`FLUX.1-schnell`)
  *
  * Enforces SSRF redirect validation, bounded streaming reads, privacy consent checks,
@@ -145,6 +145,7 @@ object DirectImageProvidersClient {
 
         val candidateModels = listOf(
             ModelCatalog.GEMINI_IMAGE_MODEL,
+            ModelCatalog.GEMINI_PRO_IMAGE_MODEL,
             ModelCatalog.GEMINI_FLASH_LITE_IMAGE_MODEL
         )
         val reasons = mutableListOf<String>()
@@ -374,7 +375,11 @@ object DirectImageProvidersClient {
             }
         }
 
-        val models = listOf(ModelCatalog.OPENAI_IMAGE_MODEL, ModelCatalog.OPENAI_DALLE3_MODEL)
+        val models = listOf(
+            ModelCatalog.OPENAI_IMAGE_MODEL,
+            ModelCatalog.OPENAI_IMAGE_FAST_MODEL,
+            ModelCatalog.OPENAI_DALLE3_MODEL
+        )
         for (modelId in models) {
             val size = when {
                 modelId == ModelCatalog.OPENAI_DALLE3_MODEL && aspectRatio.trim() == "16:9" -> "1792x1024"

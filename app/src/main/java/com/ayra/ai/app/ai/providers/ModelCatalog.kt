@@ -64,19 +64,22 @@ data class ModelCatalogEntry(
 object ModelCatalog {
 
     // Canonical Single Source of Truth (SSOT) Model IDs across Ayra AI
-    const val GEMINI_FLASH_MODEL = "gemini-3.6-flash"
-    const val GEMINI_FLASH_35_MODEL = "gemini-3.5-flash"
+    const val GEMINI_FLASH_MODEL = "gemini-3.8-flash"
     const val GEMINI_FAST_LITE_MODEL = "gemini-3.5-flash-lite"
-    const val GEMINI_PRO_MODEL = "gemini-3.1-pro-preview"
+    const val GEMINI_HYDROGEN_MODEL = "gemini-4-hydrogen"
+    const val GEMINI_PRO_MODEL = "gemini-4-argon"
     const val GEMINI_GEMMA4_MODEL = "gemma-4-31b-it"
-    const val GEMINI_IMAGE_MODEL = "gemini-3.1-flash-image"
+    const val GEMINI_IMAGE_MODEL = "gemini-nano-banana-2.1"
+    const val GEMINI_PRO_IMAGE_MODEL = "gemini-3-pro-image"
     const val GEMINI_FLASH_LITE_IMAGE_MODEL = "gemini-3.1-flash-lite-image"
     const val GEMINI_LIVE_MODEL = "gemini-3.1-flash-live-preview"
+    const val GEMINI_TTS_MODEL = "gemini-3.1-flash-tts-preview"
 
     const val OPENAI_DEFAULT_MODEL = "gpt-6.2-sol"
     const val OPENAI_REASONING_MODEL = "gpt-6.2-astra"
     const val OPENAI_MINI_MODEL = "gpt-6-luna"
-    const val OPENAI_IMAGE_MODEL = "gpt-image-1"
+    const val OPENAI_IMAGE_MODEL = "gpt-image-2.6-sunburst"
+    const val OPENAI_IMAGE_FAST_MODEL = "gpt-image-2.6-flare"
     const val OPENAI_DALLE3_MODEL = "dall-e-3"
     const val OPENAI_WHISPER_MODEL = "whisper-1"
 
@@ -84,18 +87,18 @@ object ModelCatalog {
     const val ANTHROPIC_OPUS_MODEL = "claude-opus-5-5"
     const val ANTHROPIC_HAIKU_MODEL = "claude-haiku-5-5"
 
-    const val DEEPSEEK_CHAT_MODEL = "deepseek-flash"
-    const val DEEPSEEK_REASONER_MODEL = "deepseek-v4-pro"
+    const val DEEPSEEK_CHAT_MODEL = "deepseek-chat"
+    const val DEEPSEEK_REASONER_MODEL = "deepseek-reasoner"
 
     const val XAI_DEFAULT_MODEL = "grok-4.7"
     const val MISTRAL_LARGE_MODEL = "mistral-large-latest"
     const val MISTRAL_CODESTRAL_MODEL = "codestral-latest"
-    const val PERPLEXITY_REASONING_MODEL = "sonar-reasoning-pro"
+    const val PERPLEXITY_REASONING_MODEL = "perplexity/sonar"
 
     const val OPENROUTER_DEFAULT_MODEL = "openrouter/free"
     const val OPENROUTER_AUTO_MODEL = "openrouter/auto"
-    const val OPENROUTER_QWEN_FREE_MODEL = "qwen/qwen3.8-27b:free"
-    const val OPENROUTER_CODER_MODEL = "qwen/qwen3-coder:free"
+    const val OPENROUTER_QWEN_FREE_MODEL = "google/gemma-4-31b-it:free"
+    const val OPENROUTER_CODER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
 
     const val NVIDIA_LLAMA_MODEL = "meta/llama-3.3-70b-instruct"
     const val NVIDIA_MINIMAX_MODEL = "minimaxai/minimax-m3.1-flash"
@@ -110,20 +113,20 @@ object ModelCatalog {
     const val CEREBRAS_LLAMA_MODEL = "gpt-oss-120b"
     const val CEREBRAS_QWEN_MODEL = "qwen-3.8-27b"
 
-    const val SAMBANOVA_DEEPSEEK_MODEL = "DeepSeek-V3.1-Terminus"
+    const val SAMBANOVA_DEEPSEEK_MODEL = "DeepSeek-V3.2"
     const val SAMBANOVA_LLAMA_MODEL = "Meta-Llama-3.3-70B-Instruct"
     const val SAMBANOVA_QWEN_MODEL = "Qwen3-32B"
     const val SAMBANOVA_WHISPER_MODEL = "Whisper-Large-v3"
 
-    const val HF_QWEN_MODEL = "Qwen/Qwen2.5-72B-Instruct"
+    const val HF_QWEN_MODEL = "Qwen/Qwen3.8-27B"
     const val HF_FLUX_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell"
     const val GITHUB_RETIRED_MODEL = "github-models-retired"
 
-    const val OLLAMA_LLAMA_MODEL = "llama3.3"
-    const val OLLAMA_QWEN_MODEL = "qwen2.5:14b"
+    const val OLLAMA_LLAMA_MODEL = "gemma4:12b"
+    const val OLLAMA_QWEN_MODEL = "qwen3:14b"
 
-    const val POLLINATIONS_OPENAI_MODEL = "openai"
-    const val POLLINATIONS_LARGE_MODEL = "openai-large"
+    const val POLLINATIONS_OPENAI_MODEL = "openai/gpt-5.4-nano"
+    const val POLLINATIONS_LARGE_MODEL = "openai/gpt-6-luna"
     const val POLLINATIONS_CODER_MODEL = "qwen-coder"
     const val POLLINATIONS_DEEPSEEK_MODEL = "deepseek"
     const val COMFYUI_WORKFLOW_MODEL = "comfyui-flux-wan"
@@ -148,13 +151,13 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = GEMINI_FLASH_MODEL,
             provider = AiProviderType.GEMINI,
-            displayName = "Gemini 3.6 Flash",
+            displayName = "Gemini 3.8 Flash",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.VISION, ModelCapability.TOOLS, ModelCapability.AUDIO, ModelCapability.CODE),
             contextTokens = 1_000_000,
             costTier = ModelCostTier.FREE_PLATFORM,
             verificationStatus = ModelVerificationStatus.VERIFIED_PLATFORM,
             fallbackModelId = GEMINI_FAST_LITE_MODEL,
-            notes = "Firebase AI Logic GA multimodal engine"
+            notes = "Firebase AI Logic GA multimodal workhorse"
         ),
         ModelCatalogEntry(
             id = GEMINI_FAST_LITE_MODEL,
@@ -164,41 +167,55 @@ object ModelCatalog {
             contextTokens = 1_000_000,
             costTier = ModelCostTier.FREE_PLATFORM,
             verificationStatus = ModelVerificationStatus.VERIFIED_PLATFORM,
-            fallbackModelId = GEMINI_FLASH_35_MODEL
+            fallbackModelId = GEMINI_GEMMA4_MODEL
         ),
         ModelCatalogEntry(
-            id = GEMINI_FLASH_35_MODEL,
+            id = GEMINI_HYDROGEN_MODEL,
             provider = AiProviderType.GEMINI,
-            displayName = "Gemini 3.5 Flash",
-            capabilities = setOf(ModelCapability.TEXT, ModelCapability.VISION, ModelCapability.TOOLS, ModelCapability.CODE),
+            displayName = "Gemini 4 Hydrogen",
+            capabilities = setOf(ModelCapability.TEXT, ModelCapability.VISION, ModelCapability.TOOLS, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 1_000_000,
             costTier = ModelCostTier.FREE_PLATFORM,
             verificationStatus = ModelVerificationStatus.VERIFIED_PLATFORM,
-            fallbackModelId = GEMINI_FLASH_MODEL
+            isDefaultCandidate = true,
+            fallbackModelId = GEMINI_FLASH_MODEL,
+            notes = "Balanced Gemini 4 intelligence; falls back cleanly to Gemini 3.8 Flash"
         ),
         ModelCatalogEntry(
             id = GEMINI_PRO_MODEL,
             provider = AiProviderType.GEMINI,
-            displayName = "Gemini 3.1 Pro Preview",
+            displayName = "Gemini 4 Argon",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.VISION, ModelCapability.TOOLS, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 2_000_000,
             costTier = ModelCostTier.MEDIUM,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             isDefaultCandidate = false,
-            fallbackModelId = GEMINI_FLASH_MODEL,
-            notes = "Blaze plan preview reasoning model; falls back to Gemini 3.6 Flash on Spark"
+            fallbackModelId = GEMINI_HYDROGEN_MODEL,
+            notes = "Frontier Gemini 4 reasoning tier; falls back to Hydrogen and 3.8 Flash"
         ),
         ModelCatalogEntry(
             id = GEMINI_IMAGE_MODEL,
             provider = AiProviderType.GEMINI,
-            displayName = "Gemini 3.1 Flash Image",
+            displayName = "Nano Banana 2.1",
+            capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
+            contextTokens = 128_000,
+            costTier = ModelCostTier.MEDIUM,
+            verificationStatus = ModelVerificationStatus.CONFIGURED,
+            isDefaultCandidate = false,
+            fallbackModelId = GEMINI_PRO_IMAGE_MODEL,
+            notes = "Blaze plan native image generation & editing"
+        ),
+        ModelCatalogEntry(
+            id = GEMINI_PRO_IMAGE_MODEL,
+            provider = AiProviderType.GEMINI,
+            displayName = "Gemini 3 Pro Image",
             capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
             contextTokens = 128_000,
             costTier = ModelCostTier.MEDIUM,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             isDefaultCandidate = false,
             fallbackModelId = GEMINI_FLASH_LITE_IMAGE_MODEL,
-            notes = "Blaze plan native image generation & editing"
+            notes = "Secondary Gemini Pro image generation & editing model"
         ),
         ModelCatalogEntry(
             id = GEMINI_FLASH_LITE_IMAGE_MODEL,
@@ -209,6 +226,17 @@ object ModelCatalog {
             costTier = ModelCostTier.LOW,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             isDefaultCandidate = false
+        ),
+        ModelCatalogEntry(
+            id = GEMINI_TTS_MODEL,
+            provider = AiProviderType.GEMINI,
+            displayName = "Gemini 3.1 Flash TTS Preview",
+            capabilities = setOf(ModelCapability.AUDIO),
+            contextTokens = 32_000,
+            costTier = ModelCostTier.FREE_PLATFORM,
+            verificationStatus = ModelVerificationStatus.VERIFIED_PLATFORM,
+            isDefaultCandidate = false,
+            notes = "Official Gemini 3.1 Flash TTS synthesis model"
         ),
 
         // --- Free-Tier & Cloud Open-Weights Configured Models ---
@@ -264,7 +292,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = ExternalAiProviders.SAMBANOVA_DEEPSEEK_MODEL,
             provider = AiProviderType.SAMBANOVA,
-            displayName = "SambaNova DeepSeek V3.1 Terminus",
+            displayName = "SambaNova DeepSeek V3.2",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -274,7 +302,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = ExternalAiProviders.SAMBANOVA_LLAMA_MODEL,
             provider = AiProviderType.SAMBANOVA,
-            displayName = "SambaNova Llama 3.3 70B",
+            displayName = "SambaNova Meta Llama 3.3 70B",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE),
             contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -293,7 +321,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = ExternalAiProviders.HF_QWEN_MODEL,
             provider = AiProviderType.HUGGINGFACE,
-            displayName = "HF Qwen 2.5 72B Instruct",
+            displayName = "HF Qwen 3.8 27B Instruct",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -356,14 +384,26 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = OPENAI_IMAGE_MODEL,
             provider = AiProviderType.OPENAI,
-            displayName = "OpenAI GPT Image 1",
+            displayName = "OpenAI GPT Image 2.6 Sunburst",
             capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
             contextTokens = 32_000,
             costTier = ModelCostTier.HIGH,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             isDefaultCandidate = false,
+            fallbackModelId = OPENAI_IMAGE_FAST_MODEL,
+            notes = "OpenAI native flagship image generation and editing model"
+        ),
+        ModelCatalogEntry(
+            id = OPENAI_IMAGE_FAST_MODEL,
+            provider = AiProviderType.OPENAI,
+            displayName = "OpenAI GPT Image 2.6 Flare",
+            capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
+            contextTokens = 32_000,
+            costTier = ModelCostTier.MEDIUM,
+            verificationStatus = ModelVerificationStatus.CONFIGURED,
+            isDefaultCandidate = false,
             fallbackModelId = OPENAI_DALLE3_MODEL,
-            notes = "OpenAI native image generation and editing model"
+            notes = "OpenAI fast interactive image generation and editing model"
         ),
         ModelCatalogEntry(
             id = OPENAI_DALLE3_MODEL,
@@ -408,7 +448,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = ExternalAiProviders.DEEPSEEK_CHAT_MODEL,
             provider = AiProviderType.DEEPSEEK,
-            displayName = "DeepSeek Flash",
+            displayName = "DeepSeek Chat",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE),
             contextTokens = 128_000,
             costTier = ModelCostTier.LOW,
@@ -418,7 +458,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = ExternalAiProviders.DEEPSEEK_REASONER_MODEL,
             provider = AiProviderType.DEEPSEEK,
-            displayName = "DeepSeek V4 Pro",
+            displayName = "DeepSeek Reasoner",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 128_000,
             costTier = ModelCostTier.LOW,
@@ -457,7 +497,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = PERPLEXITY_REASONING_MODEL,
             provider = AiProviderType.PERPLEXITY,
-            displayName = "Perplexity Sonar Reasoning Pro",
+            displayName = "Perplexity Sonar Agent",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.REASONING),
             contextTokens = 128_000,
             costTier = ModelCostTier.MEDIUM,
@@ -476,7 +516,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = OPENROUTER_QWEN_FREE_MODEL,
             provider = AiProviderType.OPENROUTER,
-            displayName = "Qwen 3.8 27B Free (OpenRouter)",
+            displayName = "Gemma 4 31B IT Free (OpenRouter)",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -486,7 +526,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = OPENROUTER_CODER_MODEL,
             provider = AiProviderType.OPENROUTER,
-            displayName = "Qwen3 Coder Free (OpenRouter)",
+            displayName = "Nemotron 3 Ultra 550B Free (OpenRouter)",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.CODE),
             contextTokens = 128_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -508,7 +548,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = POLLINATIONS_OPENAI_MODEL,
             provider = AiProviderType.POLLINATIONS_FREE,
-            displayName = "Global Free AI Pool (OpenAI/Flux)",
+            displayName = "Global Free AI Pool (GPT 5.4 Nano)",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.IMAGE_GEN),
             contextTokens = 32_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -518,7 +558,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = POLLINATIONS_LARGE_MODEL,
             provider = AiProviderType.POLLINATIONS_FREE,
-            displayName = "Global Free Flagship (Large)",
+            displayName = "Global Free Flagship (GPT-6 Luna)",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.REASONING),
             contextTokens = 64_000,
             costTier = ModelCostTier.FREE_TIER,
@@ -550,9 +590,9 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = OLLAMA_LLAMA_MODEL,
             provider = AiProviderType.LOCAL_OLLAMA,
-            displayName = "Local Ollama Llama 3.3",
+            displayName = "Local Ollama Gemma 4 12B",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.TOOLS, ModelCapability.CODE),
-            contextTokens = 32_000,
+            contextTokens = 128_000,
             costTier = ModelCostTier.LOCAL,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             fallbackModelId = OLLAMA_QWEN_MODEL
@@ -560,7 +600,7 @@ object ModelCatalog {
         ModelCatalogEntry(
             id = OLLAMA_QWEN_MODEL,
             provider = AiProviderType.LOCAL_OLLAMA,
-            displayName = "Local Ollama Qwen 2.5 14B",
+            displayName = "Local Ollama Qwen3 14B",
             capabilities = setOf(ModelCapability.TEXT, ModelCapability.CODE, ModelCapability.REASONING),
             contextTokens = 32_000,
             costTier = ModelCostTier.LOCAL,

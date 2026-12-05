@@ -48,9 +48,9 @@ object AiHordeImageClient {
 
     private val client: OkHttpClient by lazy {
         ExternalAiProviders.sharedFastWebClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(26, TimeUnit.SECONDS)
             .build()
     }
 
@@ -59,8 +59,8 @@ object AiHordeImageClient {
         context: Context,
         prompt: String,
         aspectRatio: String = "1:1",
-        maxWaitMs: Long = 26_000L,
-        pollIntervalMs: Long = 1_500L,
+        maxWaitMs: Long = 40_000L,
+        pollIntervalMs: Long = 2_000L,
         baseUrlOverride: String? = null,
         httpClientOverride: OkHttpClient? = null,
         urlValidator: (String) -> UrlValidationResult = { NetworkSecurityHelper.validatePublicHttpsUrl(it) },
@@ -101,7 +101,7 @@ object AiHordeImageClient {
                 JSONObject().apply {
                     put("sampler_name", "k_euler_a")
                     put("cfg_scale", 7.5)
-                    put("steps", 28)
+                    put("steps", 22)
                     put("width", width)
                     put("height", height)
                     put("n", 1)
@@ -178,6 +178,11 @@ object AiHordeImageClient {
                         }
                         if (!statusJson.optBoolean("is_possible", true)) {
                             return@withContext AiHordeImageResult.Failure("AI Horde has no active workers matching this image request right now.")
+                        }
+                        val queuePos = statusJson.optInt("queue_position", 0)
+                        val estWaitSec = statusJson.optInt("wait_time", 0)
+                        if (queuePos > 18 && estWaitSec > 90 && !statusJson.optBoolean("done", false)) {
+                            return@withContext AiHordeImageResult.Failure("AI Horde community queue congested (position #$queuePos, est ${estWaitSec}s).")
                         }
                         val done = statusJson.optBoolean("done", false)
                         val generations: JSONArray? = statusJson.optJSONArray("generations")

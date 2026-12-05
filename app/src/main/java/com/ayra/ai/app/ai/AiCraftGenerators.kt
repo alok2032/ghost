@@ -158,7 +158,7 @@ internal class AiCraftGenerators(
         val comfyUrl = context?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
         if (!hasRenderedVideo && context != null && comfyUrl.isNotBlank()) {
             val outDir = File(context.filesDir, "generated_images")
-            val comfyVid = ComfyUiClient().generateVideo(
+            val comfyVid = ComfyUiClient(context = context).generateVideo(
                 baseUrl = comfyUrl,
                 prompt = cleanSubject,
                 outputDir = outDir
@@ -299,7 +299,7 @@ internal class AiCraftGenerators(
                         }
                     }
 
-                    // 2e. Spark-free Gemini 3.6 Flash SVG poster keyframe embedded cleanly into Hyperframes
+                    // 2e. Spark-free Gemini 3.8 Flash SVG poster keyframe embedded cleanly into Hyperframes
                     if (frameFile == null && hasCloudOrFirebaseAi()) {
                         frameFile = AiStudioImageFallbackHelper.generateSvgArtworkPng(
                             context = context,
@@ -490,7 +490,7 @@ internal class AiCraftGenerators(
                     val captionNote = if (fbRes.caption.isNotBlank()) "\n\n${fbRes.caption}" else ""
                     val replyText = buildImageReplyText(
                         cleanSubject = cleanSubject,
-                        engineName = "Gemini 3.1 Flash Image",
+                        engineName = fbRes.modelUsed.removeSuffix(" 🎨").ifBlank { "Nano Banana 2.1" },
                         isBengali = isBengali,
                         isGfMode = isGfMode,
                         isEditMode = isEditMode,
@@ -513,7 +513,7 @@ internal class AiCraftGenerators(
         val comfyUrl = context?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
         if (context != null && comfyUrl.isNotBlank()) {
             val outDir = File(context.filesDir, "generated_images")
-            val comfyClient = ComfyUiClient()
+            val comfyClient = ComfyUiClient(context = context)
             val comfyRes = if (!attachedImageBase64.isNullOrBlank()) {
                 val refBytes = runCatching { Base64.decode(attachedImageBase64, Base64.DEFAULT) }.getOrNull()
                 if (refBytes != null && refBytes.isNotEmpty()) {
@@ -550,7 +550,7 @@ internal class AiCraftGenerators(
 
         val pollinationsKey = AyraPreferences.getPollinationsKey(context).trim()
 
-        // 4. Direct BYOK Image Studio (Gemini API Studio / OpenAI gpt-image-1 / Hugging Face FLUX.1)
+        // 4. Direct BYOK Image Studio (Gemini API Studio / OpenAI gpt-image-2.6-sunburst / Hugging Face FLUX.1)
         var directFailureReason: String? = null
         if (allowExternal) {
             when (
@@ -634,7 +634,7 @@ internal class AiCraftGenerators(
             }
         }
 
-        // 6. Spark-tier Vector-to-PNG Studio using free Firebase Gemini 3.6 Flash / ProviderPool SVG rasterization
+        // 6. Spark-tier Vector-to-PNG Studio using free Firebase Gemini 3.8 Flash / ProviderPool SVG rasterization
         val svgPng = AiStudioImageFallbackHelper.generateSvgArtworkPng(
             context = context,
             externalAiProviders = externalAiProviders,
@@ -646,22 +646,28 @@ internal class AiCraftGenerators(
         )
         if (svgPng != null) {
             val vectorNote = if (isBengali) {
-                "\n*(নোট: হাই-ডিফিউশন GPU কিউ/কোটা ব্যস্ত থাকায় **Gemini 3.6 Flash Vector-to-PNG** স্টুডিও দিয়ে উচ্চমানের ইলাস্ট্রেশন তৈরি হয়েছে)*"
+                "\n*(নোট: হাই-ডিফিউশন GPU কিউ/কোটা ব্যস্ত থাকায় **Gemini 3.8 Flash Vector-to-PNG** স্টুডিও দিয়ে উচ্চমানের ইলাস্ট্রেশন তৈরি হয়েছে)*"
             } else {
-                "\n*(Rendered via **Gemini 3.6 Flash Vector-to-PNG Studio** while raster diffusion queue is unavailable)*"
+                "\n*(Rendered via **Gemini 3.8 Flash Vector-to-PNG Studio** while raster diffusion queue is unavailable)*"
             }
             return AiResponse(
                 text = buildImageReplyText(cleanSubject, "Gemini Vector Studio", isBengali, isGfMode, isEditMode, vectorNote),
                 craftType = "IMAGE",
                 craftPayload = Uri.fromFile(svgPng).toString(),
-                modelUsed = "Gemini 3.6 Flash Vector-to-PNG Studio 🎨"
+                modelUsed = "Gemini 3.8 Flash Vector-to-PNG Studio 🎨"
             )
         }
 
         // 7. Honest diagnostic summary with accurate network label
         val statusLabel = AiStudioImageFallbackHelper.resolveStudioFailureLabel(context)
         val details = buildString {
-            if (!openGenFailureReason.isNullOrBlank()) append("Open-Generative-AI: $openGenFailureReason")
+            if (!allowExternal) {
+                append("External Cloud AI Consent is OFF (enable 1-Tap Activate All AIs in Chat/Settings to unlock free AI Horde & BYOK image engines).")
+            }
+            if (!openGenFailureReason.isNullOrBlank()) {
+                if (isNotEmpty()) append("\n")
+                append("Open-Generative-AI: $openGenFailureReason")
+            }
             if (!directFailureReason.isNullOrBlank()) {
                 if (isNotEmpty()) append("\n")
                 append("Direct API: $directFailureReason")
@@ -762,7 +768,7 @@ internal class AiCraftGenerators(
         }
 
         if (jsonPayload.isBlank()) {
-            val statusLabel = if (context != null && NetworkConnectivityManager.isValidatedInternetAvailable(context)) {
+            val statusLabel = if (context != null && NetworkConnectivityManager.canAttemptNetworkRequests(context)) {
                 "Sonic Studio Notice"
             } else {
                 "Offline Status"

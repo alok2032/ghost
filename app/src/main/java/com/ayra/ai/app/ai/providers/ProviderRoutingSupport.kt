@@ -225,6 +225,28 @@ internal object ProviderRoutingSupport {
         }
     }
 
+    fun hasLiveNewsOrWebGrounding(wikiContext: String): Boolean {
+        if (wikiContext.isBlank()) return false
+        if (wikiContext.contains("[LIVE NEWS & CURRENT EVENTS", ignoreCase = true) ||
+            wikiContext.contains("Grounded Web Sources", ignoreCase = true) ||
+            wikiContext.contains("Live Web Search Overview", ignoreCase = true)
+        ) {
+            return true
+        }
+        return !wikiContext.contains("[SURFACE WIKI", ignoreCase = true) &&
+            !wikiContext.contains("[LIVE INSTANT KNOWLEDGE", ignoreCase = true) &&
+            !wikiContext.contains("[DEEP WEB ACADEMIC WIKI", ignoreCase = true)
+    }
+
+    fun ungroundedNewsNotice(prompt: String): String {
+        val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
+        return if (isBengali) {
+            "\n\n_⚠️ এই মুহূর্তে লাইভ নিউজ/ওয়েব সার্চ ফিড পাওয়া যায়নি; সাম্প্রতিক খবর যাচাই করতে নির্ভরযোগ্য নিউজ সূত্র দেখুন অথবা Settings থেকে Tavily Search key যোগ করুন।_"
+        } else {
+            "\n\n_⚠️ Live news/web search feeds could not be reached right now; please verify recent developments against current sources or add a free Tavily Search key in Settings._"
+        }
+    }
+
     fun mapExceptionToAyraError(
         context: Context?,
         provider: AiProviderType,
@@ -237,7 +259,7 @@ internal object ProviderRoutingSupport {
         val policyException = e as? BlockedByPolicyException
             ?: (e.cause as? BlockedByPolicyException)
         val hasOsInternet = context != null &&
-            NetworkConnectivityManager.isValidatedInternetAvailable(context)
+            NetworkConnectivityManager.canAttemptNetworkRequests(context)
         return when {
             policyException != null ->
                 AyraError.SecurityPolicyBlocked(policyException.reasonCode, policyException.message ?: safeDetail)

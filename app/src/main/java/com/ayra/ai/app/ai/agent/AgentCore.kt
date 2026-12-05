@@ -234,6 +234,7 @@ class DefaultAgentCore(
 
             Rules:
             - Decide the next tool to call ONLY if external facts, device/workspace actions, calculations, memory, or file creation are genuinely needed.
+            - For any news, latest report, current-affairs, live price, weather, or recent-events query, you MUST call `web_search` BEFORE answering; NEVER answer current events from pretraining memory alone.
             - To call a tool, respond ONLY with JSON: {"tool":"<tool_name>","args":{...}}
             - When you have verified enough evidence OR no more tools are needed, respond ONLY with: {"done":true,"answer":"<complete final answer citing any verified URLs>"}
             - Maximum steps allowed: $maxSteps. Do not fabricate tool outputs or URLs.

@@ -132,10 +132,28 @@ object AiModelRegistry {
 
         return listOf(
             RegistryModelEntry(
+                id = "fb_gemini_4_hydrogen",
+                provider = AiProviderType.GEMINI,
+                modelId = FirebaseAiEngine.MODEL_HYDROGEN,
+                displayName = "Gemini 4 Hydrogen (Firebase AI)",
+                category = ModelCategory.GENERAL,
+                endpoint = "Firebase AI Logic (App Check)",
+                authRequirement = "Firebase App Check",
+                tierStatus = ProviderTierStatus.FREE_FIREBASE_AI_LOGIC,
+                rateLimitNote = "Primary Firebase Spark/Blaze Gemini 4 default",
+                contextWindow = "1M tokens",
+                supportsStreaming = true,
+                supportsVision = true,
+                supportsToolCalling = true,
+                supportsAudio = true,
+                modelVersion = "4-hydrogen",
+                healthStatus = statusFor(AiProviderType.GEMINI, firebaseManaged = true)
+            ),
+            RegistryModelEntry(
                 id = "fb_gemini_3_6_flash",
                 provider = AiProviderType.GEMINI,
                 modelId = FirebaseAiEngine.MODEL_FLASH,
-                displayName = "Gemini 3.6 Flash (Firebase AI)",
+                displayName = "Gemini 3.8 Flash (Firebase AI)",
                 category = ModelCategory.GENERAL,
                 endpoint = "Firebase AI Logic (App Check)",
                 authRequirement = "Firebase App Check",
@@ -146,7 +164,7 @@ object AiModelRegistry {
                 supportsVision = true,
                 supportsToolCalling = true,
                 supportsAudio = true,
-                modelVersion = "3.6-flash",
+                modelVersion = "3.8-flash",
                 healthStatus = statusFor(AiProviderType.GEMINI, firebaseManaged = true)
             ),
             RegistryModelEntry(
@@ -170,7 +188,7 @@ object AiModelRegistry {
                 id = "fb_gemini_3_1_pro",
                 provider = AiProviderType.GEMINI,
                 modelId = FirebaseAiEngine.MODEL_PRO_REASONING,
-                displayName = "Gemini 3.1 Pro (Deep Reasoning)",
+                displayName = "Gemini 4 Argon (Deep Reasoning)",
                 category = ModelCategory.REASONING,
                 endpoint = "Firebase AI Logic (App Check)",
                 authRequirement = "Firebase App Check + Blaze",
@@ -180,14 +198,14 @@ object AiModelRegistry {
                 supportsStreaming = true,
                 supportsVision = true,
                 supportsToolCalling = true,
-                modelVersion = "3.1-pro-preview",
+                modelVersion = "4-argon",
                 healthStatus = statusFor(AiProviderType.GEMINI, firebaseManaged = true)
             ),
             RegistryModelEntry(
                 id = "fb_gemini_3_1_flash_image",
                 provider = AiProviderType.GEMINI,
                 modelId = FirebaseAiEngine.MODEL_IMAGE,
-                displayName = "Gemini 3.1 Flash Image",
+                displayName = "Nano Banana 2.1",
                 category = ModelCategory.IMAGE,
                 endpoint = "Firebase AI Logic (App Check)",
                 authRequirement = "Firebase App Check + Blaze",
@@ -198,7 +216,7 @@ object AiModelRegistry {
                 supportsVision = true,
                 supportsToolCalling = false,
                 supportsImageGen = true,
-                modelVersion = "3.1-flash-image",
+                modelVersion = "nano-banana-2.1",
                 healthStatus = statusFor(AiProviderType.GEMINI, firebaseManaged = true)
             ),
             RegistryModelEntry(
@@ -239,7 +257,7 @@ object AiModelRegistry {
                 id = "sambanova_deepseek_v3",
                 provider = AiProviderType.SAMBANOVA,
                 modelId = ExternalAiProviders.SAMBANOVA_DEEPSEEK_MODEL,
-                displayName = "SambaNova DeepSeek V3.1 Terminus",
+                displayName = "SambaNova DeepSeek V3.2",
                 category = ModelCategory.REASONING,
                 endpoint = "https://api.sambanova.ai/v1/chat/completions",
                 authRequirement = "Bearer API Key (Free Cloud Tier)",
@@ -249,7 +267,7 @@ object AiModelRegistry {
                 supportsStreaming = true,
                 supportsVision = false,
                 supportsToolCalling = true,
-                modelVersion = "deepseek-v3.1",
+                modelVersion = "deepseek-v3.2",
                 healthStatus = statusFor(AiProviderType.SAMBANOVA)
             ),
             RegistryModelEntry(
@@ -274,7 +292,7 @@ object AiModelRegistry {
                 id = "huggingface_qwen_72b",
                 provider = AiProviderType.HUGGINGFACE,
                 modelId = ExternalAiProviders.HF_QWEN_MODEL,
-                displayName = "Hugging Face Qwen 2.5 72B",
+                displayName = "Hugging Face Qwen 3.8 27B",
                 category = ModelCategory.CODING,
                 endpoint = "https://router.huggingface.co/v1/chat/completions",
                 authRequirement = "HF Token (Free Tier)",
@@ -284,7 +302,7 @@ object AiModelRegistry {
                 supportsStreaming = true,
                 supportsVision = false,
                 supportsToolCalling = true,
-                modelVersion = "2.5-72b",
+                modelVersion = "3.8-27b",
                 healthStatus = statusFor(AiProviderType.HUGGINGFACE)
             ),
             RegistryModelEntry(
@@ -427,7 +445,7 @@ object AiModelRegistry {
                 id = "deepseek_v4_pro",
                 provider = AiProviderType.DEEPSEEK,
                 modelId = ExternalAiProviders.DEEPSEEK_REASONER_MODEL,
-                displayName = "DeepSeek V4 Pro",
+                displayName = "DeepSeek Reasoner",
                 category = ModelCategory.REASONING,
                 endpoint = "https://api.deepseek.com/chat/completions",
                 authRequirement = "DeepSeek API Key",
@@ -437,7 +455,7 @@ object AiModelRegistry {
                 supportsStreaming = true,
                 supportsVision = false,
                 supportsToolCalling = true,
-                modelVersion = "v4-pro",
+                modelVersion = "reasoner",
                 healthStatus = statusFor(AiProviderType.DEEPSEEK)
             ),
             RegistryModelEntry(
@@ -572,7 +590,7 @@ object AiModelRegistry {
                     lastError = "FirebaseApp not initialized"
                 )
             }
-            if (entry.id == "fb_gemini_3_6_flash" || entry.id == "fb_gemini_3_5_flash_lite") {
+            if (entry.id == "fb_gemini_4_hydrogen" || entry.id == "fb_gemini_3_6_flash" || entry.id == "fb_gemini_3_5_flash_lite") {
                 val start = System.currentTimeMillis()
                 return@withContext try {
                     val out = FirebaseAiEngine(context).generateText(

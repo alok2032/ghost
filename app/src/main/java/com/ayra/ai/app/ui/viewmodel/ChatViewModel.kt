@@ -197,14 +197,20 @@ class ChatViewModel(
         return repo.getRecentMessages(sessionId, limit)
     }
 
-    fun createNewSession(title: String = "New Conversation") {
+    fun createNewSession(
+        title: String = "New Conversation",
+        projectId: Long? = null,
+        assistantId: Long? = null
+    ) {
         val repo = repository ?: return
         stopGeneration()
         viewModelScope.launch {
             val created = repo.createNewSession(
                 title = title,
                 personaMode = _currentPersona.value,
-                modelTier = _selectedModelTier.value
+                modelTier = _selectedModelTier.value,
+                projectId = projectId,
+                assistantId = assistantId
             )
             _activeSessionId.value = created.id
         }

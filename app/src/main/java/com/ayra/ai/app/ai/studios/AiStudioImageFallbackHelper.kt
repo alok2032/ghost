@@ -127,23 +127,25 @@ internal object AiStudioImageFallbackHelper {
             - Output ONLY raw valid `<svg ...>...</svg>` XML without markdown code fences or commentary.
         """.trimIndent()
 
-        val rawSvg = withTimeoutOrNull(18_000L) {
+        val rawSvg = withTimeoutOrNull(24_000L) {
             if (FirebaseAiEngine.isAvailable(context)) {
-                try {
-                    val fb = firebaseAiEngine.generateTextDetailed(
-                        prompt = svgPrompt,
-                        systemPrompt = "You are a digital vector illustrator. Respond strictly with pure self-contained <svg>...</svg> markup.",
-                        imageBase64 = attachedImageBase64,
-                        enableSearchGrounding = false
-                    ).text
-                    if (AyraVectorRasterizer.extractSvgMarkup(fb) != null) {
-                        return@withTimeoutOrNull fb
+                val fbSvg = withTimeoutOrNull(12_000L) {
+                    try {
+                        val fb = firebaseAiEngine.generateTextDetailed(
+                            prompt = svgPrompt,
+                            systemPrompt = "You are a digital vector illustrator. Respond strictly with pure self-contained <svg>...</svg> markup.",
+                            imageBase64 = attachedImageBase64,
+                            enableSearchGrounding = false
+                        ).text
+                        if (AyraVectorRasterizer.extractSvgMarkup(fb) != null) fb else ""
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        android.util.Log.d("AiStudioFallback", "Firebase SVG generation error: ${e.message}")
+                        ""
                     }
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (e: Exception) {
-                    android.util.Log.d("AiStudioFallback", "Firebase SVG generation error: ${e.message}")
-                }
+                }.orEmpty()
+                if (fbSvg.isNotBlank()) return@withTimeoutOrNull fbSvg
             }
 
             if (externalAiProviders.hasAnyConfiguredProvider()) {
@@ -175,7 +177,7 @@ internal object AiStudioImageFallbackHelper {
     fun resolveStudioFailureLabel(context: Context?): String {
         if (context == null) return "Offline Status"
         if (AyraPreferences.isLocalOnlyAiModeEnabled(context)) return "Local-Only Privacy Mode"
-        return if (NetworkConnectivityManager.isValidatedInternetAvailable(context)) {
+        return if (NetworkConnectivityManager.canAttemptNetworkRequests(context)) {
             "Image Studio Notice"
         } else {
             "Offline Status"

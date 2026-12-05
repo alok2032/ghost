@@ -540,8 +540,13 @@ fun AyraWorkspaceHost(
                         )
                         AyraDestination.PROJECTS_ASSISTANTS -> ProjectsAndAssistantsScreen(
                             onBack = { currentDest = AyraDestination.CHAT },
-                            onOpenProjectChat = { _, _ ->
-                                viewModel.createNewSession("Workspace Chat")
+                            onOpenProjectChat = { projectId, assistantId ->
+                                val title = if (projectId != null) "Project Workspace Chat" else "Assistant Workspace Chat"
+                                viewModel.createNewSession(
+                                    title = title,
+                                    projectId = projectId,
+                                    assistantId = assistantId
+                                )
                                 currentDest = AyraDestination.CHAT
                             },
                             modifier = Modifier.fillMaxSize()

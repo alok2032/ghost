@@ -195,19 +195,20 @@ class ProviderPool @JvmOverloads constructor(
         val isBengali = request.prompt.any { it in '\u0980'..'\u09FF' }
         val hasTavilyKey = context != null && AyraPreferences.getTavilySearchKey(context).isNotBlank()
         val isTimeSensitive = isTimeSensitiveQuery(request.prompt)
+        val isMathQuery = AutonomousKnowledgeEngine.tryCalculateMath(request.prompt) != null
         val shouldGroundWiki = !isLocalOnlyMode &&
             !isStrictLocalRouting &&
             externalProviders.allowExternalWikiGrounding &&
             request.imageBase64 == null &&
+            !isMathQuery &&
             (isTimeSensitive || request.documentText == null) &&
             !isTrivialGreeting(request.prompt) &&
             (isTimeSensitive ||
-                AyraAgentOrchestrator.needsLiveWikiGrounding(request.prompt, domain) ||
-                (request.prompt.trim().length >= 8 && AutonomousKnowledgeEngine.tryCalculateMath(request.prompt) == null))
+                AyraAgentOrchestrator.needsLiveWikiGrounding(request.prompt, domain))
         supervisorScope {
             val wikiDeferred: Deferred<String>? = if (shouldGroundWiki) {
                 async(Dispatchers.IO) {
-                    withTimeoutOrNull(if (isTimeSensitive) 6_000L else 4_500L) {
+                    withTimeoutOrNull(if (isTimeSensitive) 7_200L else 4_500L) {
                         val wikiJob = async {
                             runCatching {
                                 AutonomousKnowledgeEngine.queryMultiLayerWiki(
@@ -220,7 +221,7 @@ class ProviderPool @JvmOverloads constructor(
                             async {
                                 runCatching {
                                     TavilySearchEngine(ctx)
-                                        .search(request.prompt, maxResults = 3, searchDepth = "basic")
+                                        .search(request.prompt, maxResults = 4, searchDepth = "basic")
                                         .formattedSummary
                                 }.getOrDefault("")
                             }
@@ -322,10 +323,11 @@ class ProviderPool @JvmOverloads constructor(
         collector: FlowCollector<AyraStreamEvent>,
         priorError: AyraError? = null
     ) {
-        val wikiAwaitMs = if (isTimeSensitiveQuery(request.prompt)) 5_500L else 3_500L
+        val wikiAwaitMs = if (isTimeSensitiveQuery(request.prompt)) 6_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
             withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""
+        val hasFreshNewsOrWeb = ProviderRoutingSupport.hasLiveNewsOrWebGrounding(wikiContext)
 
         val sysPrompt = ProviderRoutingSupport.resolveSystemPrompt(context, request, domain, wikiContext)
         val privacyRedactionOn = context?.let { AyraPreferences.isPrivacyModeEnabled(it) } == true
@@ -391,11 +393,11 @@ class ProviderPool @JvmOverloads constructor(
                 if (rawFb.isNotBlank()) {
                     val ungroundedNote = if (
                         wikiDeferred != null &&
-                        wikiContext.isBlank() &&
+                        !hasFreshNewsOrWeb &&
                         !googleSearchGroundingSucceeded &&
                         isTimeSensitiveQuery(request.prompt)
                     ) {
-                        "\n\n_⚠️ Live web search could not be reached right now; please verify time-sensitive facts against current sources._"
+                        ProviderRoutingSupport.ungroundedNewsNotice(request.prompt)
                     } else {
                         ""
                     }
@@ -458,7 +460,7 @@ class ProviderPool @JvmOverloads constructor(
                 "groq" -> ExternalAiProviders.GROQ_QWEN_MODEL
                 "openrouter" -> ExternalAiProviders.OPENROUTER_DEFAULT_MODEL
                 "nvidia" -> ExternalAiProviders.NVIDIA_LLAMA_MODEL
-                else -> if (appSavedTier == "gemini_pro") FirebaseAiEngine.MODEL_PRO_REASONING else FirebaseAiEngine.MODEL_FLASH
+                else -> if (appSavedTier == "gemini_pro") FirebaseAiEngine.MODEL_PRO_REASONING else FirebaseAiEngine.MODEL_HYDROGEN
             }
 
             collector.emit(AyraStreamEvent.Thinking("Ayra Zero-Trust Gateway ($gatewaySlug) 🛡️"))
@@ -544,7 +546,19 @@ class ProviderPool @JvmOverloads constructor(
                         if (rawText.isNotBlank()) {
                             circuitBreaker.recordSuccess(channel.provider)
                             circuitBreaker.recordChannelSuccess(channel.id)
-                            val finalResponse = ProviderResponse(text = rawText, modelUsed = channel.displayName, provider = channel.provider)
+                            val ungroundedNote = if (
+                                wikiDeferred != null &&
+                                !hasFreshNewsOrWeb &&
+                                isTimeSensitiveQuery(request.prompt)
+                            ) {
+                                ProviderRoutingSupport.ungroundedNewsNotice(request.prompt)
+                            } else {
+                                ""
+                            }
+                            if (ungroundedNote.isNotEmpty()) {
+                                collector.emit(AyraStreamEvent.Token(ungroundedNote))
+                            }
+                            val finalResponse = ProviderResponse(text = rawText + ungroundedNote, modelUsed = channel.displayName, provider = channel.provider)
                             cacheKey?.let { memoryLruCache[it] = ProviderPoolCacheEntry(finalResponse, System.currentTimeMillis()) }
                             collector.emit(AyraStreamEvent.Complete(finalResponse))
                             return

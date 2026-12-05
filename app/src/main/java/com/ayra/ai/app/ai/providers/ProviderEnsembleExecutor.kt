@@ -23,8 +23,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal object ProviderEnsembleExecutor {
+
+    internal fun shouldRunFirebaseEnsembleWorker(
+        isTestHarnessMode: Boolean,
+        isFirebaseAvailable: Boolean
+    ): Boolean = !isTestHarnessMode && isFirebaseAvailable
 
     /**
      * Executes Quorum-Accelerated Multi-AI Parallel Ensemble across specialist channels in [supervisorScope].
@@ -48,10 +54,13 @@ internal object ProviderEnsembleExecutor {
         val namesPreview = ensembleChannels.take(4).joinToString(", ") { it.displayName }
         collector.emit(AyraStreamEvent.Thinking("${domain.title} • Live Search & Ensemble ($namesPreview)"))
 
-        val wikiAwaitMs = if (ProviderPool.isTimeSensitiveQuery(request.prompt)) 5_500L else 3_500L
+        val wikiAwaitMs = if (ProviderPool.isTimeSensitiveQuery(request.prompt)) 6_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
             withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""
+        val hasFreshNewsOrWeb = ProviderRoutingSupport.hasLiveNewsOrWebGrounding(wikiContext)
+        val isTimeSensitive = ProviderPool.isTimeSensitiveQuery(request.prompt)
+        val firebaseSearchGroundingSucceeded = AtomicBoolean(false)
 
         val sysPrompt = ProviderRoutingSupport.resolveSystemPrompt(context, request, domain, wikiContext)
         val privacyRedactionOn = context?.let { AyraPreferences.isPrivacyModeEnabled(it) } == true
@@ -71,8 +80,10 @@ internal object ProviderEnsembleExecutor {
         val wrappedChannel = Channel<Any>(Channel.UNLIMITED)
         val draftScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        val firebaseEnsembleActive = externalProviders.allowExternalWikiGrounding &&
-            FirebaseAiEngine.isAvailable(context)
+        val firebaseEnsembleActive = shouldRunFirebaseEnsembleWorker(
+            isTestHarnessMode = externalProviders.isTestHarnessMode,
+            isFirebaseAvailable = FirebaseAiEngine.isAvailable(context)
+        )
         val totalWorkers = ensembleChannels.size + if (firebaseEnsembleActive) 1 else 0
         val targetQuorum = when {
             isBestMode -> minOf(4, totalWorkers)
@@ -96,7 +107,7 @@ internal object ProviderEnsembleExecutor {
                     id = "firebase_ai_$fbModelName",
                     provider = AiProviderType.GEMINI,
                     modelId = fbModelName,
-                    displayName = "Gemini 3.6 / 3.1 Firebase",
+                    displayName = "Gemini Firebase ($fbModelName)",
                     specialties = setOf("general", "coding", "reasoning", "research"),
                     supportsVision = true,
                     isReasoning = true,
@@ -113,6 +124,9 @@ internal object ProviderEnsembleExecutor {
                                 modelName = fbModelName,
                                 enableSearchGrounding = !ProviderPoolQueryClassifier.isTrivialGreeting(safePrompt)
                             )
+                            if (fbRes.usedGoogleSearchGrounding) {
+                                firebaseSearchGroundingSucceeded.set(true)
+                            }
                             if (fbRes.text.isNotBlank()) {
                                 Pair(fbChannel, fbRes.text)
                             } else {
@@ -229,10 +243,22 @@ internal object ProviderEnsembleExecutor {
             .filterNot { BestAnswerSelector.isLowValueOrRefusal(it.text) }
             .ifEmpty { rankedDrafts }
 
+        val ungroundedNote = if (
+            wikiDeferred != null &&
+            isTimeSensitive &&
+            !hasFreshNewsOrWeb &&
+            !firebaseSearchGroundingSucceeded.get()
+        ) {
+            ProviderRoutingSupport.ungroundedNewsNotice(request.prompt)
+        } else {
+            ""
+        }
+
         if (validRankedDrafts.size == 1 && wikiContext.isBlank()) {
             val single = validRankedDrafts.first()
+            if (ungroundedNote.isNotEmpty()) collector.emit(AyraStreamEvent.Token(ungroundedNote))
             val resp = ProviderResponse(
-                text = single.text,
+                text = single.text + ungroundedNote,
                 modelUsed = "${single.channel.displayName} (Best • ${single.score.toInt()}%) ⚡",
                 provider = single.channel.provider
             )
@@ -343,10 +369,11 @@ internal object ProviderEnsembleExecutor {
         val participatingNames = validRankedDrafts.joinToString(" + ") { it.channel.displayName }
 
         if (streamSucceeded && synthText.isNotBlank()) {
+            if (ungroundedNote.isNotEmpty()) collector.emit(AyraStreamEvent.Token(ungroundedNote))
             val wikiSuffix = if (wikiContext.isNotBlank()) " + Multi-Wiki 🌐" else ""
             val pluginSuffix = if (request.activePluginNames.isNotEmpty()) " + Plugins(${request.activePluginNames.size}) 🔌" else ""
             val resp = ProviderResponse(
-                text = synthText,
+                text = synthText + ungroundedNote,
                 modelUsed = "Multi-AI Ensemble • Best of ${validRankedDrafts.size} ($participatingNames)$wikiSuffix$pluginSuffix ⚡",
                 provider = synthProviderUsed
             )
@@ -356,8 +383,9 @@ internal object ProviderEnsembleExecutor {
         }
 
         val bestDraft = validRankedDrafts.first()
+        if (ungroundedNote.isNotEmpty()) collector.emit(AyraStreamEvent.Token(ungroundedNote))
         val resp = ProviderResponse(
-            text = bestDraft.text,
+            text = bestDraft.text + ungroundedNote,
             modelUsed = "${bestDraft.channel.displayName} (Best Answer • ${bestDraft.score.toInt()}%) ⚡",
             provider = bestDraft.channel.provider
         )

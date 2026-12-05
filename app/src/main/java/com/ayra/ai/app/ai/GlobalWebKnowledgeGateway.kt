@@ -7,17 +7,14 @@ object GlobalWebKnowledgeGateway {
         val keywords = listOf(
             "dark web", "darkweb", "ডার্ক ওয়েব", "ডার্কওয়েব",
             "deep web", "deepweb", "ডিপ ওয়েব", "ডিপওয়েব",
-            "hidden wiki", "the hidden wiki", "হিডেন উইকি", "onion",
-            ".onion", "অনিয়ন", "tor network", "tor browser", "টর",
-            "onion routing", "অনিয়ন রাউটিং", "i2p", "garlic routing",
-            "freenet", "zeronet", "surface web", "সারফেস ওয়েব",
-            "pgp", "gpg", "vpn", "ভিপিএন", "wireguard", "openvpn",
-            "kill switch", "dns leak", "doh", "dns-over-https",
-            "proxy", "socks5", "osint", "threat intelligence",
-            "shodan", "cyber security", "সাইবার সিকিউরিটি",
-            "zero day", "cve", "cyber defense", "darknet", "ডার্কনেট"
+            "hidden wiki", "the hidden wiki", "হিডেন উইকি",
+            ".onion", "onion routing", "অনিয়ন",
+            "tor network", "tor browser", "টর",
+            "i2p", "garlic routing", "freenet", "zeronet",
+            "surface web", "সারফেস ওয়েব", "darknet", "ডার্কনেট"
         )
-        return keywords.any { lower.contains(it) }
+        return keywords.any { lower.contains(it) } ||
+            Regex("""\b(tor|onion)\b""").containsMatchIn(lower)
     }
 
     fun synthesizeGlobalNetworkKnowledge(

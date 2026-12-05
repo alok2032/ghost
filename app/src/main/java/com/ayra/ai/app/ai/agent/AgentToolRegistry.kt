@@ -248,7 +248,15 @@ class DefaultAgentToolRegistry(private val context: Context) : AgentToolRegistry
                     forceAllLayers = true
                 )
             }.getOrNull()
-            val formatted = wiki?.wikiResult?.toFormattedMarkdown().orEmpty()
+            val rawFormatted = wiki?.wikiResult?.toFormattedMarkdown().orEmpty()
+            val formatted = if (rawFormatted.isNotBlank() &&
+                wiki?.usedOfflineVectorCache == true &&
+                com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(q)
+            ) {
+                "[CACHED OFFLINE KNOWLEDGE — LIVE WEB SEARCH UNAVAILABLE; MAY NOT REFLECT CURRENT EVENTS]\n$rawFormatted"
+            } else {
+                rawFormatted
+            }
             return if (formatted.isNotBlank()) {
                 val cites = wiki?.wikiResult?.citations?.map { AgentCitation(it.title, it.url) }.orEmpty()
                 val guarded = AiToolSecurityGuard.inspectAndWrapUntrustedData(context, "wiki:$q", formatted)

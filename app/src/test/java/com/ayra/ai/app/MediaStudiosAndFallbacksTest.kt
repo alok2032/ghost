@@ -749,4 +749,55 @@ class MediaStudiosAndFallbacksTest {
             wavFile.delete()
         }
     }
+
+    @Test
+    fun vectorRasterizerSupportsExtendedCssNamedColorsAndUnsortedGradientStops() {
+        val svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+              <defs>
+                <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="100%" stop-color="orange"/>
+                  <stop offset="0%" stop-color="navy"/>
+                  <stop offset="50%" stop-color="coral"/>
+                </linearGradient>
+              </defs>
+              <rect x="0" y="0" width="240" height="240" fill="url(#sky)"/>
+              <circle cx="120" cy="95" r="44" fill="gold" stroke="#ffffffcc" stroke-width="4"/>
+              <path d="M 0 180 Q 120 140 240 180 L 240 240 L 0 240 Z" fill="teal"/>
+              <ellipse cx="120" cy="190" rx="50" ry="18" fill="skyblue" opacity="0.8"/>
+            </svg>
+        """.trimIndent()
+
+        val png = AyraVectorRasterizer.rasterizeSvgToPng(context, svg, 240, 240)
+        assertNotNull("Expected extended CSS color SVG to rasterize without crashing", png)
+        val bmp = BitmapFactory.decodeFile(png!!.absolutePath)
+        assertNotNull(bmp)
+        assertEquals(240, bmp!!.width)
+        assertEquals(240, bmp.height)
+        bmp.recycle()
+        png.delete()
+    }
+
+    @Test
+    fun intentClassifierHandlesNaturalBengaliImageRequestsAndDownsamplesLargeBase64() {
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("একটা বাঘের ছবি"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("সুন্দর ফুলের ছবি দাও"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("ekta cat er chobi daw"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("sunset wallpaper"))
+        assertEquals(AyraToolIntent.CHAT, AyraIntentClassifier.classifyIntent("ছবি কীভাবে তোলে?"))
+        assertEquals(AyraToolIntent.CHAT, AyraIntentClassifier.classifyIntent("make a flowchart diagram"))
+
+        assertNull(FirebaseAiEngine.decodeBase64ToBitmap(null))
+        assertNull(FirebaseAiEngine.decodeBase64ToBitmap("   "))
+        val sampleBytes = ByteArrayOutputStream().use { baos ->
+            val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        }
+        val decoded = FirebaseAiEngine.decodeBase64ToBitmap("data:image/png;base64," + Base64.encodeToString(sampleBytes, Base64.NO_WRAP))
+        assertNotNull(decoded)
+        assertEquals(64, decoded!!.width)
+        decoded.recycle()
+    }
 }

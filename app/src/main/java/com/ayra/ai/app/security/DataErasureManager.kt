@@ -73,15 +73,17 @@ object DataErasureManager {
         val wipedFiles = EncryptedVaultStorage.wipeAllVaultFiles(appCtx)
         AndroidHardeningHelper.purgeTempCache(appCtx)
 
-        // 5. Wipe legacy plain workspace directories & lab sandbox
+        // 5. Wipe legacy plain workspace directories, exports & lab sandbox
         listOf(
             "generated_pdfs", "generated_docs", "generated_images",
-            "generated_audio", "generated_3d", "project_zips",
-            "chat_exports", "saved_attachments", "code_projects", "lab_workspace"
+            "generated_videos", "generated_audio", "generated_3d", "project_zips",
+            "chat_exports", "exports", "saved_attachments", "code_projects", "lab_workspace"
         ).forEach { dirName ->
             val dir = File(appCtx.filesDir, dirName)
             if (dir.exists()) AndroidHardeningHelper.secureWipeFile(dir)
         }
+        val cacheExportsDir = File(appCtx.cacheDir, "exports")
+        if (cacheExportsDir.exists()) AndroidHardeningHelper.secureWipeFile(cacheExportsDir)
 
         // 6. Clear all secrets, E2EE state, usage metrics, encrypted preferences, audit logs
         SecureKeyStore.clearAllSecrets(appCtx)

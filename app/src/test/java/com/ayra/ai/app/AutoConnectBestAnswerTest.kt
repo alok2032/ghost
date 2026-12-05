@@ -127,7 +127,7 @@ class AutoConnectBestAnswerTest {
             context = context
         )
         assertNotNull(mathDirective)
-        assertTrue(mathDirective!!.contains("DEEPSEEK V4 PRO AUTO VERIFICATION"))
+        assertTrue(mathDirective!!.contains("DEEPSEEK REASONER AUTO VERIFICATION"))
     }
 
     @Test

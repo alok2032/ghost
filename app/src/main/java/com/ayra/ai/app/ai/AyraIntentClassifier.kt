@@ -134,31 +134,42 @@ object AyraIntentClassifier {
 
         // Image Intent
         val hasExplicitBnDraw = lower.contains("আঁকো") || lower.contains("আঁকুন") ||
-                lower.contains("এঁকে দাও") || Regex("ছবি\\s+আঁক(?:ো|ুন)?(?:\\s|$|[।!?])").containsMatchIn(lower)
+                lower.contains("এঁকে দাও") || lower.contains("এঁকে দিন") ||
+                Regex("ছবি\\s+আঁক(?:ো|ুন)?(?:\\s|$|[।!?])").containsMatchIn(lower)
         if (!isQuestionForm && hasExplicitBnDraw) {
             return AyraToolIntent.IMAGE
         }
         val isTechnicalVisual = lower.contains("tips") || lower.contains("diagram") || lower.contains("flowchart") ||
                 lower.contains("architecture") || lower.contains("uml") || lower.contains("schema") ||
                 lower.contains("chart") || lower.contains("graph") || lower.contains("wireframe") ||
+                lower.contains("cadastral") || lower.contains("readable") ||
                 lower.contains("3d") || lower.contains("video") || lower.contains("pdf") || lower.contains("song")
         val hasDirectArtVerb = Regex("\\b(draw|paint|sketch)\\s+(an?\\s+|me\\s+an?\\s+)?[a-z]").containsMatchIn(lower)
         if (!isQuestionForm && hasDirectArtVerb && !isTechnicalVisual) {
             return AyraToolIntent.IMAGE
         }
-        val hasImgTerm = Regex("\\b(image|photo|picture|pic|pics|wallpaper|portrait|artwork|illustration|chobi)\\b").containsMatchIn(lower) ||
+        val hasImgTerm = Regex("\\b(image|images|photo|photos|picture|pictures|pic|pics|wallpaper|portrait|artwork|illustration|chobi|foto)\\b").containsMatchIn(lower) ||
                 lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো") || lower.contains("পিক")
         val hasEditImgAction = lower.contains("edit") || lower.contains("restyle") || lower.contains("recreate") ||
                 lower.contains("remove background") || lower.contains("change background") ||
                 lower.contains("turn this") || lower.contains("এডিট")
         val hasImgAction = (lower.contains("draw") || lower.contains("paint") || lower.contains("sketch") ||
                 lower.contains("generate") || lower.contains("render") || lower.contains("create") ||
-                lower.contains("make") || lower.contains("বানাও") || lower.contains("বানিয়ে দাও") ||
-                lower.contains("তৈরি") || lower.contains("banano") || lower.contains("banai") ||
-                lower.contains("banie") || lower.contains("banao") || lower.contains("akho") ||
-                lower.contains("aanko") || lower.contains("dao") || hasEditImgAction) &&
-                !lower.contains("tips") && !lower.contains("diagram") && !lower.contains("flowchart")
-        if (!isQuestionForm && hasImgTerm && hasImgAction) {
+                lower.contains("make") || lower.contains("show me") || lower.contains("give me") ||
+                lower.contains("বানাও") || lower.contains("বানান") || lower.contains("বানিয়ে দাও") ||
+                lower.contains("বানিয়ে দাও") || lower.contains("বানিয়ে দিন") || lower.contains("বানিয়ে দিন") ||
+                lower.contains("দাও") || lower.contains("দিন") || lower.contains("চাই") ||
+                lower.contains("দেখাও") || lower.contains("তৈরি") ||
+                Regex("\\b(banano|banai|banie|banao|akho|anko|aanko|dao|daw|de|din|chai|dekhao|koro)\\b").containsMatchIn(lower) ||
+                hasEditImgAction) &&
+                !isTechnicalVisual
+        val hasInformationalInquiryCue = Regex("\\b(file\\s+extension|extension|resolution|format|meaning|difference|history|size|explain|what|why|how|tutorial|guide)\\b")
+            .containsMatchIn(lower) || lower.contains("কীভাবে") || lower.contains("কিভাবে") || lower.contains("মানে")
+        val isStandaloneVisualPhrase = Regex("^(?:ekta|akti|ekti|একটা|একটি)?\\s*(?:a|an|the)?\\s*[\\p{L}\\p{M}0-9,'\\s-]{2,60}\\s+(?:wallpaper|portrait|artwork|illustration|chobi|ছবি|ফটো|পিক)$")
+            .containsMatchIn(lower) || Regex("^(?:photo|picture|image)\\s+of\\s+.{2,60}$").containsMatchIn(lower)
+        if (!isQuestionForm && !hasInformationalInquiryCue && !isTechnicalVisual &&
+            ((hasImgTerm && hasImgAction) || isStandaloneVisualPhrase)
+        ) {
             return AyraToolIntent.IMAGE
         }
 

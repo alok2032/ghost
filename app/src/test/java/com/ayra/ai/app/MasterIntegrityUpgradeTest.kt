@@ -425,7 +425,7 @@ class MasterIntegrityUpgradeTest {
         assertEquals(FirebaseAiEngine.MODEL_PRO_REASONING, fb.selectModelForTask("reasoning", "Design distributed lock", preferReasoning = true))
         assertEquals(FirebaseAiEngine.MODEL_PRO_REASONING, fb.selectModelForTask("quality", "Audit crypto", preferReasoning = false))
         assertEquals(FirebaseAiEngine.MODEL_FAST_LITE, fb.selectModelForTask("fast", "hi", preferReasoning = false))
-        assertEquals(FirebaseAiEngine.MODEL_FLASH, fb.selectModelForTask("auto", "hi", preferReasoning = false))
+        assertEquals(FirebaseAiEngine.MODEL_HYDROGEN, fb.selectModelForTask("auto", "hi", preferReasoning = false))
     }
 
     @Test

@@ -217,6 +217,28 @@ object NetworkConnectivityManager {
         return _stateFlow.value.status == ConnectionHealthStatus.CONNECTED_VALIDATED
     }
 
+    /**
+     * Returns true whenever a network transport with INTERNET capability is available and NOT behind
+     * a captive portal—permitting requests over VPN or Private DNS connections whose OS validation
+     * probe is still pending (`CONNECTED_UNVALIDATED`).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun canAttemptNetworkRequests(context: Context? = null): Boolean {
+        if (!testSnapshotActive && context != null) {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+            if (caps != null) {
+                applyCapabilities(caps)
+                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+            }
+        }
+        val state = _stateFlow.value
+        return state.status == ConnectionHealthStatus.CONNECTED_VALIDATED ||
+            (state.status == ConnectionHealthStatus.CONNECTED_UNVALIDATED && state.hasInternetCapability)
+    }
+
     private fun refreshSnapshot(cm: ConnectivityManager) {
         try {
             val active = cm.activeNetwork
@@ -707,7 +729,6 @@ object NetworkConnectivityManager {
         val configuredProviders = ext.getActiveConfiguredProviders()
             .filter { it != AiProviderType.OMNI_ROUTE }
             .filter { !osBlocksCloud || it == AiProviderType.LOCAL_OLLAMA }
-            .take(4)
 
         val providerResults = mutableListOf<SubsystemDiagnosticResult>()
         for (provider in configuredProviders) {

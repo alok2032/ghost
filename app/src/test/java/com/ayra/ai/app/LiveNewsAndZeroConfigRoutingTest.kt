@@ -543,4 +543,112 @@ class LiveNewsAndZeroConfigRoutingTest {
         assertTrue(sysPrompt.contains("[KNOWLEDGE BASE / VECTOR MEMORY CONTEXT]"))
         assertFalse("Background ragContext should not masquerade as user-attached document", sysPrompt.contains("[ATTACHED DOCUMENT CONTEXT"))
     }
+
+    @Test
+    fun gdeltWikimediaAndMalformedRssFallbackParseCleanlyAndRejectStaticWikiMasking(): Unit = runBlocking {
+        val gdeltJson = JSONObject().put(
+            "articles",
+            JSONArray().put(
+                JSONObject()
+                    .put("title", "Global Renewable Grid\u200B Surge December 2026")
+                    .put("url", "https://example.org/gdelt/renewable-2026")
+                    .put("domain", "example.org")
+                    .put("seendate", "20261204T093000Z")
+            )
+        ).toString()
+
+        val wmJson = JSONObject().put(
+            "news",
+            JSONArray().put(
+                JSONObject()
+                    .put("story", "<p>Global summit adopts new climate accord in December 2026.</p>")
+                    .put(
+                        "links",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "content_urls",
+                                JSONObject().put(
+                                    "desktop",
+                                    JSONObject().put("page", "https://en.wikipedia.org/wiki/Climate_accord_2026")
+                                )
+                            )
+                        )
+                    )
+            )
+        ).toString()
+
+        val brokenSecondItemRss = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0">
+              <channel>
+                <item>
+                  <title>Verified First Headline Unbroken</title>
+                  <link>https://example.org/news/first-valid</link>
+                  <pubDate>Fri, 04 Dec 2026 09:00:00 GMT</pubDate>
+                </item>
+                <item>
+                  <title>Second Headline &invalidEntity; Text</title>
+                  <link>https://example.org/news/second-valid</link>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/gdelt/api/v2/doc/doc") ->
+                        MockResponse().setResponseCode(200).setBody(gdeltJson)
+                    path.startsWith("/wm/feed/v1/wikipedia/en/featured/") ->
+                        MockResponse().setResponseCode(200).setBody(wmJson)
+                    path.startsWith("/gn/rss/search") ->
+                        MockResponse().setResponseCode(200).setBody(brokenSecondItemRss)
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val http = OkHttpClient()
+        val (gdeltText, gdeltCits) = AutonomousKnowledgeEngine.fetchGdeltLiveNews(
+            query = "renewable grid",
+            httpClient = http,
+            baseUrlOverride = server.url("/gdelt/").toString()
+        )
+        assertTrue(gdeltText.contains("Global Renewable Grid Surge December 2026"))
+        assertFalse(gdeltText.contains("\u200B"))
+        assertTrue(gdeltText.contains("2026-12-04"))
+        assertEquals(1, gdeltCits.size)
+
+        val (wmText, wmCits) = AutonomousKnowledgeEngine.fetchWikimediaCurrentEvents(
+            query = "climate accord",
+            httpClient = http,
+            baseUrlOverride = server.url("/wm/").toString()
+        )
+        assertTrue(wmText.contains("Global summit adopts new climate accord in December 2026"))
+        assertEquals("https://en.wikipedia.org/wiki/Climate_accord_2026", wmCits.first().url)
+
+        val (gnText, gnCits) = AutonomousKnowledgeEngine.fetchGoogleNewsRss(
+            query = "climate report",
+            isBengali = false,
+            httpClient = http,
+            baseUrlOverride = server.url("/gn/").toString()
+        )
+        assertTrue("Regex fallback should recover items even on invalid XML entity", gnText.contains("Verified First Headline Unbroken"))
+        assertEquals(2, gnCits.size)
+
+        // Static Wikipedia alone must NOT be misclassified as live news grounding
+        val staticWikiOnly = "### [SURFACE WIKI — WIKIPEDIA]\nHistorical encyclopedia summary."
+        assertFalse(com.ayra.ai.app.ai.providers.ProviderRoutingSupport.hasLiveNewsOrWebGrounding(staticWikiOnly))
+
+        val withLiveNews = "### [LIVE NEWS & CURRENT EVENTS — GOOGLE NEWS / GDELT / WIKIMEDIA / HACKERNEWS]\n• Latest Headline"
+        assertTrue(com.ayra.ai.app.ai.providers.ProviderRoutingSupport.hasLiveNewsOrWebGrounding(withLiveNews))
+
+        assertTrue(ProviderPool.isTimeSensitiveQuery("latest election report today"))
+        assertTrue(ProviderPool.isTimeSensitiveQuery("আজকের রিপোর্ট দাও"))
+        assertTrue(ProviderPool.isTimeSensitiveQuery("gold rate today"))
+        val bnNormalized = AutonomousKnowledgeEngine.extractNewsSearchQuery("বাংলাদেশের তাজা রিপোর্ট দাও", isBengali = true)
+        assertTrue("Expected বাংলাদেশ normalized, got $bnNormalized", bnNormalized.contains("বাংলাদেশ"))
+        assertFalse("Filler রিপোর্ট must be stripped", bnNormalized.contains("রিপোর্ট"))
+    }
 }

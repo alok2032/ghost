@@ -108,7 +108,7 @@ class AyraOrchestrator(private val context: Context) {
                 return@flow
             }
             AyraToolIntent.IMAGE -> {
-                emit(AyraEvent.Status("Generating high-res image (Gemini 3.1 Flash Image / Flux.1)..."))
+                emit(AyraEvent.Status("Generating high-res image (Nano Banana 2.1 / Flux.1)..."))
                 val imgResp = unifiedAiEngine.generateUnifiedResponse(
                     prompt = trimmed,
                     personaMode = persona,
@@ -202,6 +202,7 @@ class AyraOrchestrator(private val context: Context) {
                 }
 
                 var completed = false
+                var lastWikiStreamError: AyraError? = null
                 val wikiSysPrompt = """
                     You are Ayra AI Multi-Layer Wiki Synthesizer ($provenanceHeader).
                     Synthesize a crisp, encyclopedic, verified response on "$topic" using the provided Wiki / Vector DB sources.
@@ -240,23 +241,32 @@ class AyraOrchestrator(private val context: Context) {
                                 modelUsed = "Ayra Wiki (${streamEvent.response.modelUsed}) 🌐"
                             )))
                         }
-                        is AyraStreamEvent.Error -> {}
+                        is AyraStreamEvent.Error -> {
+                            lastWikiStreamError = streamEvent.error
+                        }
                     }
                 }
                 if (!completed) {
-                    val directBanner = if (lookup.usedOfflineVectorCache) {
-                        "*[Serving fast offline results from Local Room Vector Database]*\n\n"
-                    } else ""
-                    val directWikiText = "$directBanner$wikiMarkdown"
-                    runCatching {
-                        com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Wiki_$topic", directWikiText)
-                    }.onFailure { err ->
-                        android.util.Log.w("AyraOrchestrator", "Could not archive direct wiki doc: ${err.message}")
+                    val cleanFallback = buildCleanWikiFallback(
+                        wikiResult = wikiResult,
+                        topic = topic,
+                        isBengali = isBengali,
+                        usedOfflineVectorCache = lookup.usedOfflineVectorCache,
+                        streamError = lastWikiStreamError
+                    )
+                    if (cleanFallback.isNotBlank()) {
+                        runCatching {
+                            com.ayra.ai.app.data.DocumentExporters.exportMarkdownDocument(context, "Wiki_$topic", cleanFallback)
+                        }.onFailure { err ->
+                            android.util.Log.w("AyraOrchestrator", "Could not archive clean wiki fallback: ${err.message}")
+                        }
+                        emit(AyraEvent.Complete(AiResponse(
+                            text = cleanFallback,
+                            modelUsed = if (lookup.usedOfflineVectorCache) "Ayra Offline Vector DB ⚡" else "Ayra Verified Sources 🌐"
+                        )))
+                    } else {
+                        emit(AyraEvent.Error(lastWikiStreamError ?: AyraError.NoNetwork("Unable to synthesize knowledge report right now.")))
                     }
-                    emit(AyraEvent.Complete(AiResponse(
-                        text = directWikiText,
-                        modelUsed = if (lookup.usedOfflineVectorCache) "Ayra Offline Vector DB ⚡" else "Ayra Multi-Layer Wiki Direct 🌐"
-                    )))
                 }
                 return@flow
             }
@@ -327,7 +337,7 @@ class AyraOrchestrator(private val context: Context) {
                             context = context,
                             prompt = topic,
                             isBengali = isBengali,
-                            forceAllLayers = true
+                            forceAllLayers = !ProviderPool.isTimeSensitiveQuery(topic)
                         )
                     }.getOrNull()
                     if (wikiLookup != null) {
@@ -624,4 +634,59 @@ class AyraOrchestrator(private val context: Context) {
             }
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun buildCleanWikiFallback(
+        wikiResult: AutonomousKnowledgeEngine.WikiLayerResult,
+        topic: String,
+        isBengali: Boolean,
+        usedOfflineVectorCache: Boolean,
+        streamError: AyraError?
+    ): String {
+        fun cleanSnippet(raw: String): String {
+            return raw
+                .replace(Regex("</?untrusted_external_data[^>]*>"), "")
+                .replace(Regex("###\\s*\\[[^\\]]+]"), "")
+                .trim()
+        }
+        val sections = listOf(
+            wikiResult.liveNews,
+            wikiResult.surfaceWiki,
+            wikiResult.wikidataEntities,
+            wikiResult.ddgInstant,
+            wikiResult.deepAcademic,
+            wikiResult.pubmedArticles,
+            wikiResult.cveIntel,
+            wikiResult.liveTorNetwork,
+            wikiResult.darkWebTech
+        ).map(::cleanSnippet).filter { it.isNotBlank() }
+
+        if (sections.isEmpty() && wikiResult.citations.isEmpty()) return ""
+
+        return buildString {
+            if (isBengali) {
+                append("## 🌐 $topic\n\n")
+                if (usedOfflineVectorCache) {
+                    append("*(অফলাইন নলেজ বেস থেকে সংগৃহীত)*\n\n")
+                } else if (streamError != null) {
+                    append("*(লাইভ এআই সারসংক্ষেপ অনুপলব্ধ: ${streamError.userFriendlyMessage})*\n\n")
+                }
+            } else {
+                append("## 🌐 $topic\n\n")
+                if (usedOfflineVectorCache) {
+                    append("*(Retrieved from offline knowledge index)*\n\n")
+                } else if (streamError != null) {
+                    append("*(Live AI summary unavailable: ${streamError.userFriendlyMessage})*\n\n")
+                }
+            }
+            sections.take(4).forEach { block ->
+                append(block.take(1200)).append("\n\n")
+            }
+            if (wikiResult.citations.isNotEmpty()) {
+                append("### ${if (isBengali) "যাচাইকৃত সূত্র" else "Verified Sources"}\n")
+                wikiResult.citations.distinctBy { it.url }.take(6).forEach { cit ->
+                    append("• [${cit.title}](${cit.url})\n")
+                }
+            }
+        }.trim()
+    }
 }

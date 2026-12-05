@@ -681,6 +681,7 @@ internal fun AssistantGeneratingIndicator(
     citations: List<AgentCitation> = emptyList()
 ) {
     val uriHandler = LocalUriHandler.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -750,7 +751,14 @@ internal fun AssistantGeneratingIndicator(
         if (!streamingText.isNullOrBlank()) {
             com.ayra.ai.app.ui.components.RichMarkdownView(
                 content = streamingText,
-                onCopyCode = {},
+                onCopyCode = { code ->
+                    com.ayra.ai.app.security.AndroidHardeningHelper.copyWithSensitivityProtection(
+                        context = context,
+                        text = code,
+                        label = "Code Snippet"
+                    )
+                    android.widget.Toast.makeText(context, "Code copied", android.widget.Toast.LENGTH_SHORT).show()
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }

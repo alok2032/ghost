@@ -78,15 +78,15 @@ class ConnectivityAndModelMigrationTest {
 
     @Test
     fun canonicalModelIdsDelegateToModelCatalogSingleSourceOfTruth() {
-        assertEquals("gemini-3.6-flash", ModelCatalog.GEMINI_FLASH_MODEL)
-        assertEquals("gemini-3.5-flash", ModelCatalog.GEMINI_FLASH_35_MODEL)
+        assertEquals("gemini-3.8-flash", ModelCatalog.GEMINI_FLASH_MODEL)
+        assertEquals("gemini-4-hydrogen", ModelCatalog.GEMINI_HYDROGEN_MODEL)
         assertEquals("gemini-3.5-flash-lite", ModelCatalog.GEMINI_FAST_LITE_MODEL)
-        assertEquals("gemini-3.1-pro-preview", ModelCatalog.GEMINI_PRO_MODEL)
-        assertEquals("gemini-3.1-flash-image", ModelCatalog.GEMINI_IMAGE_MODEL)
+        assertEquals("gemini-4-argon", ModelCatalog.GEMINI_PRO_MODEL)
+        assertEquals("gemini-nano-banana-2.1", ModelCatalog.GEMINI_IMAGE_MODEL)
         assertEquals("qwen/qwen3.8-27b", ModelCatalog.GROQ_QWEN_MODEL)
 
         assertEquals(ModelCatalog.GEMINI_FLASH_MODEL, FirebaseAiEngine.MODEL_FLASH)
-        assertEquals(ModelCatalog.GEMINI_FLASH_35_MODEL, FirebaseAiEngine.MODEL_FLASH_35)
+        assertEquals(ModelCatalog.GEMINI_HYDROGEN_MODEL, FirebaseAiEngine.MODEL_HYDROGEN)
         assertEquals(ModelCatalog.GEMINI_FAST_LITE_MODEL, FirebaseAiEngine.MODEL_FAST_LITE)
         assertEquals(ModelCatalog.GEMINI_PRO_MODEL, FirebaseAiEngine.MODEL_PRO_REASONING)
         assertEquals(ModelCatalog.GEMINI_IMAGE_MODEL, FirebaseAiEngine.MODEL_IMAGE)
@@ -316,7 +316,7 @@ class ConnectivityAndModelMigrationTest {
             listOf(
                 FirebaseAiEngine.MODEL_FLASH,
                 FirebaseAiEngine.MODEL_FAST_LITE,
-                FirebaseAiEngine.MODEL_FLASH_35
+                ModelCatalog.GEMINI_GEMMA4_MODEL
             ),
             chain
         )

@@ -59,9 +59,10 @@ class AiMasterAuditAndUpgradeTest {
         assertEquals(
             listOf(
                 FirebaseAiEngine.MODEL_PRO_REASONING,
+                FirebaseAiEngine.MODEL_HYDROGEN,
                 FirebaseAiEngine.MODEL_FLASH,
                 FirebaseAiEngine.MODEL_FAST_LITE,
-                FirebaseAiEngine.MODEL_FLASH_35
+                com.ayra.ai.app.ai.providers.ModelCatalog.GEMINI_GEMMA4_MODEL
             ),
             proChain
         )
@@ -71,7 +72,7 @@ class AiMasterAuditAndUpgradeTest {
             listOf(
                 FirebaseAiEngine.MODEL_FLASH,
                 FirebaseAiEngine.MODEL_FAST_LITE,
-                FirebaseAiEngine.MODEL_FLASH_35
+                com.ayra.ai.app.ai.providers.ModelCatalog.GEMINI_GEMMA4_MODEL
             ),
             flashChain
         )
@@ -81,7 +82,7 @@ class AiMasterAuditAndUpgradeTest {
             listOf(
                 FirebaseAiEngine.MODEL_FAST_LITE,
                 FirebaseAiEngine.MODEL_FLASH,
-                FirebaseAiEngine.MODEL_FLASH_35
+                com.ayra.ai.app.ai.providers.ModelCatalog.GEMINI_GEMMA4_MODEL
             ),
             liteChain
         )
@@ -239,8 +240,8 @@ class AiMasterAuditAndUpgradeTest {
     @Test
     fun testFirebaseSelectModelUsesFreeFlashByDefaultAndFastLiteForFast() {
         val fb = FirebaseAiEngine(context)
-        assertEquals(FirebaseAiEngine.MODEL_FLASH, fb.selectModelForTask("auto", "solve math research algorithm", preferReasoning = true))
-        assertEquals(FirebaseAiEngine.MODEL_FLASH, fb.selectModelForTask("best", "prove theorem", preferReasoning = true))
+        assertEquals(FirebaseAiEngine.MODEL_HYDROGEN, fb.selectModelForTask("auto", "solve math research algorithm", preferReasoning = true))
+        assertEquals(FirebaseAiEngine.MODEL_HYDROGEN, fb.selectModelForTask("best", "prove theorem", preferReasoning = true))
         assertEquals(FirebaseAiEngine.MODEL_FAST_LITE, fb.selectModelForTask("fast", "hi", preferReasoning = false))
         assertEquals(FirebaseAiEngine.MODEL_PRO_REASONING, fb.selectModelForTask("gemini_pro", "complex architecture", preferReasoning = true))
     }

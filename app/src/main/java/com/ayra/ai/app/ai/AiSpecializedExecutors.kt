@@ -154,13 +154,17 @@ internal class AiSpecializedExecutors(
 
         if (geminiApiKey.isNotBlank()) {
             try {
-                val res = queryGeminiModel(FirebaseAiEngine.MODEL_FLASH, enrichedPrompt, imageBase64, currentPersona)
+                val res = runCatching {
+                    queryGeminiModel(FirebaseAiEngine.MODEL_FLASH, enrichedPrompt, imageBase64, currentPersona, withSearchGrounding = true)
+                }.getOrElse { "" }.ifBlank {
+                    queryGeminiModel(FirebaseAiEngine.MODEL_FLASH, enrichedPrompt, imageBase64, currentPersona, withSearchGrounding = false)
+                }
                 if (res.isNotBlank()) {
                     val fullText = if (citationsBlock.isNotBlank() && !res.contains("### 📚 Grounded Web Sources")) {
                         res + "\n\n### 📚 Grounded Web Sources" + citationsBlock
                     } else res
                     archiveResearchIfPossible(fullText)
-                    return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (Gemini 3.6 Flash) 🔬")
+                    return AiResponse(text = fullText, modelUsed = "Ayra AI Deep Research (Gemini 3.8 Flash) 🔬")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -257,7 +261,7 @@ internal class AiSpecializedExecutors(
                 if (res.isNotBlank()) {
                     return AiResponse(
                         text = res,
-                        modelUsed = "${superpower.displayName} (Gemini 3.6 Flash ⚡)"
+                        modelUsed = "${superpower.displayName} (Gemini 3.8 Flash ⚡)"
                     )
                 }
             } catch (e: CancellationException) {
@@ -375,39 +379,43 @@ internal class AiSpecializedExecutors(
     }
 
     fun queryGeminiFlash(prompt: String, imageBase64: String?, currentPersona: String): String {
-        val models = listOf(FirebaseAiEngine.MODEL_FLASH, FirebaseAiEngine.MODEL_FAST_LITE, FirebaseAiEngine.MODEL_FLASH_35)
+        val models = listOf(FirebaseAiEngine.MODEL_FLASH, FirebaseAiEngine.MODEL_FAST_LITE, FirebaseAiEngine.MODEL_HYDROGEN)
+        val preferSearch = imageBase64.isNullOrBlank() &&
+            (com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(prompt) ||
+                AutonomousKnowledgeEngine.isNewsOrEventQuery(prompt))
+        val groundingOrder = if (preferSearch) listOf(true, false) else listOf(false, true)
         for (m in models) {
-            try {
-                val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = false)
-                if (ans.isNotBlank()) return ans
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {}
-            try {
-                val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = true)
-                if (ans.isNotBlank()) return ans
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {}
+            for (useSearch in groundingOrder) {
+                try {
+                    val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = useSearch)
+                    if (ans.isNotBlank()) return ans
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Exception) {
+                    android.util.Log.d("AiSpecializedExecutors", "Gemini Flash ($m, search=$useSearch) skip: ${err.message}")
+                }
+            }
         }
         return ""
     }
 
     fun queryGeminiPro(prompt: String, imageBase64: String?, currentPersona: String): String {
         val models = listOf(FirebaseAiEngine.MODEL_PRO_REASONING, FirebaseAiEngine.MODEL_FLASH, FirebaseAiEngine.MODEL_FAST_LITE)
+        val preferSearch = imageBase64.isNullOrBlank() &&
+            (com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(prompt) ||
+                AutonomousKnowledgeEngine.isNewsOrEventQuery(prompt))
+        val groundingOrder = if (preferSearch) listOf(true, false) else listOf(false, true)
         for (m in models) {
-            try {
-                val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = false)
-                if (ans.isNotBlank()) return ans
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {}
-            try {
-                val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = true)
-                if (ans.isNotBlank()) return ans
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {}
+            for (useSearch in groundingOrder) {
+                try {
+                    val ans = queryGeminiModel(m, prompt, imageBase64, currentPersona, withSearchGrounding = useSearch)
+                    if (ans.isNotBlank()) return ans
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Exception) {
+                    android.util.Log.d("AiSpecializedExecutors", "Gemini Pro ($m, search=$useSearch) skip: ${err.message}")
+                }
+            }
         }
         return ""
     }

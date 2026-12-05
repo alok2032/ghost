@@ -78,7 +78,7 @@ data class FirebaseSelfTestResult(
 /**
  * Unified Firebase AI Logic engine providing Gemini frontier models
  * (text, streaming, Google Search grounding, multimodal vision, audio transcription,
- * and Gemini 3.1 Flash Image generation & editing).
+ * and Nano Banana 2.1 / Gemini 3 Pro / Flash-Lite Image generation & editing).
  */
 class FirebaseAiEngine(private val context: Context?) {
 
@@ -86,17 +86,18 @@ class FirebaseAiEngine(private val context: Context?) {
         private const val TAG = "FirebaseAiEngine"
 
         const val MODEL_FLASH = ModelCatalog.GEMINI_FLASH_MODEL
-        const val MODEL_FLASH_35 = ModelCatalog.GEMINI_FLASH_35_MODEL
+        const val MODEL_HYDROGEN = ModelCatalog.GEMINI_HYDROGEN_MODEL
         const val MODEL_FAST_LITE = ModelCatalog.GEMINI_FAST_LITE_MODEL
         const val MODEL_PRO_REASONING = ModelCatalog.GEMINI_PRO_MODEL
         const val MODEL_IMAGE = ModelCatalog.GEMINI_IMAGE_MODEL
+        const val MODEL_PRO_IMAGE = ModelCatalog.GEMINI_PRO_IMAGE_MODEL
         const val MODEL_IMAGE_LITE = ModelCatalog.GEMINI_FLASH_LITE_IMAGE_MODEL
         const val MODEL_LIVE = ModelCatalog.GEMINI_LIVE_MODEL
 
         private const val STREAM_SEARCH_TIMEOUT_MS = 25_000L
         private const val UNARY_SEARCH_TIMEOUT_MS = 22_000L
         private const val TEXT_TIMEOUT_MS = 45_000L
-        private const val IMAGE_TIMEOUT_MS = 90_000L
+        private const val IMAGE_TIMEOUT_MS = 60_000L
         private const val SELF_TEST_TIMEOUT_MS = 10_000L
 
         fun isAvailable(context: Context?): Boolean {
@@ -110,8 +111,19 @@ class FirebaseAiEngine(private val context: Context?) {
         fun decodeBase64ToBitmap(base64: String?): Bitmap? {
             if (base64.isNullOrBlank()) return null
             return runCatching {
-                val bytes = Base64.decode(base64, Base64.DEFAULT)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                val cleanB64 = base64.substringAfter("base64,", base64).trim()
+                val bytes = Base64.decode(cleanB64, Base64.DEFAULT)
+                if (bytes.isEmpty()) return@runCatching null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                var sample = 1
+                val maxEdge = 2048
+                while ((bounds.outWidth / sample) > maxEdge || (bounds.outHeight / sample) > maxEdge) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             }.getOrNull()
         }
 
@@ -132,9 +144,10 @@ class FirebaseAiEngine(private val context: Context?) {
             ) {
                 return true
             }
-            // Blaze-gated Pro models, 404/NOT_FOUND, or Search Grounding must gracefully fall back to Spark Flash/Lite ungrounded
+            // Blaze-gated Pro/Hydrogen models, 404/NOT_FOUND, or Search Grounding must gracefully fall back to Spark Flash/Lite ungrounded
             if (useSearchGrounding ||
                 candidateModel == MODEL_PRO_REASONING ||
+                candidateModel == MODEL_HYDROGEN ||
                 candidateModel == MODEL_FLASH ||
                 msg.contains("404") ||
                 msg.contains("not found") ||
@@ -143,6 +156,34 @@ class FirebaseAiEngine(private val context: Context?) {
                 return false
             }
             return msg.contains("403") || msg.contains("billing") || msg.contains("permission denied")
+        }
+
+        internal fun isImageConfigUnsupportedError(e: Throwable): Boolean {
+            val msg = (e.message ?: e.localizedMessage ?: "").lowercase()
+            if (msg.contains("quota") ||
+                msg.contains("billing") ||
+                msg.contains("permission_denied") ||
+                msg.contains("resource_exhausted") ||
+                msg.contains("429") ||
+                msg.contains("403") ||
+                msg.contains("401") ||
+                msg.contains("appcheck") ||
+                msg.contains("app check") ||
+                msg.contains("attestation")
+            ) {
+                return false
+            }
+            return msg.contains("400") ||
+                msg.contains("invalid_argument") ||
+                msg.contains("invalid argument") ||
+                msg.contains("image_config") ||
+                msg.contains("imageconfig") ||
+                msg.contains("aspect_ratio") ||
+                msg.contains("aspectratio") ||
+                msg.contains("image_size") ||
+                msg.contains("imagesize") ||
+                msg.contains("unsupported") ||
+                msg.contains("response_modalities")
         }
     }
 
@@ -159,18 +200,19 @@ class FirebaseAiEngine(private val context: Context?) {
         return when {
             tierLower in setOf("gemini_pro", "reasoning", "quality", "best_quality", "deep_analysis") -> MODEL_PRO_REASONING
             tierLower in setOf("fast", "flash_lite", "lite") -> MODEL_FAST_LITE
-            else -> MODEL_FLASH
+            tierLower == "gemini_flash" -> MODEL_FLASH
+            else -> MODEL_HYDROGEN
         }
     }
 
     internal fun modelFallbackChain(requestedModel: String): List<String> {
         val clean = requestedModel.trim().ifBlank { MODEL_FLASH }
         return when (clean) {
-            MODEL_PRO_REASONING -> listOf(MODEL_PRO_REASONING, MODEL_FLASH, MODEL_FAST_LITE, MODEL_FLASH_35)
-            MODEL_FLASH -> listOf(MODEL_FLASH, MODEL_FAST_LITE, MODEL_FLASH_35)
-            MODEL_FAST_LITE -> listOf(MODEL_FAST_LITE, MODEL_FLASH, MODEL_FLASH_35)
-            MODEL_FLASH_35 -> listOf(MODEL_FLASH_35, MODEL_FLASH, MODEL_FAST_LITE)
-            else -> listOf(clean, MODEL_FLASH, MODEL_FAST_LITE, MODEL_FLASH_35).distinct()
+            MODEL_PRO_REASONING -> listOf(MODEL_PRO_REASONING, MODEL_HYDROGEN, MODEL_FLASH, MODEL_FAST_LITE, ModelCatalog.GEMINI_GEMMA4_MODEL)
+            MODEL_HYDROGEN -> listOf(MODEL_HYDROGEN, MODEL_FLASH, MODEL_FAST_LITE, ModelCatalog.GEMINI_GEMMA4_MODEL)
+            MODEL_FLASH -> listOf(MODEL_FLASH, MODEL_FAST_LITE, ModelCatalog.GEMINI_GEMMA4_MODEL)
+            MODEL_FAST_LITE -> listOf(MODEL_FAST_LITE, MODEL_FLASH, ModelCatalog.GEMINI_GEMMA4_MODEL)
+            else -> listOf(clean, MODEL_FLASH, MODEL_FAST_LITE, ModelCatalog.GEMINI_GEMMA4_MODEL).distinct()
         }
     }
 
@@ -186,11 +228,11 @@ class FirebaseAiEngine(private val context: Context?) {
 
     suspend fun runStartupSelfTest(appContext: Context): FirebaseSelfTestResult = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
-        if (!NetworkConnectivityManager.isValidatedInternetAvailable(appContext)) {
+        if (!NetworkConnectivityManager.canAttemptNetworkRequests(appContext)) {
             return@withContext FirebaseSelfTestResult(
                 outcome = FirebaseSelfTestOutcome.OFFLINE,
                 latencyMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L),
-                detail = "OS reports offline or unvalidated internet connection."
+                detail = "OS reports offline or captive portal connection."
             )
         }
         if (!isAvailable(appContext)) {
@@ -200,12 +242,15 @@ class FirebaseAiEngine(private val context: Context?) {
                 detail = "FirebaseApp unavailable or blocked by Local-Only mode."
             )
         }
-        val probeModels = listOf(MODEL_FAST_LITE, MODEL_FLASH)
+        val probeModels = listOf(MODEL_FAST_LITE, MODEL_FLASH, MODEL_HYDROGEN)
         var lastError: Exception? = null
         for (probeModel in probeModels) {
             try {
                 val reply = withTimeout(SELF_TEST_TIMEOUT_MS) {
-                    val model = aiClient.generativeModel(modelName = probeModel)
+                    val model = aiClient.generativeModel(
+                        modelName = probeModel,
+                        generationConfig = buildTextGenerationConfig(probeModel)
+                    )
                     model.generateContent(content { text("Reply ONLY with: OK") }).text?.trim().orEmpty()
                 }
                 val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
@@ -528,8 +573,9 @@ class FirebaseAiEngine(private val context: Context?) {
     }.flowOn(Dispatchers.IO)
 
     /**
-     * Generates a brand-new image or edits an attached photo using Gemini 3.1 Flash Image (with Flash-Lite fallback).
-     * Saves genuine PNG output into app internal files/generated_images for immediate local rendering.
+     * Generates a brand-new image or edits an attached photo using Nano Banana 2.1, Gemini 3 Pro Image,
+     * and Gemini 3.1 Flash-Lite Image fallback. Automatically retries once with minimal IMAGE-only
+     * config when a model rejects imageConfig (HTTP 400 / invalid_argument).
      */
     suspend fun generateOrEditImage(
         prompt: String,
@@ -549,71 +595,86 @@ class FirebaseAiEngine(private val context: Context?) {
             else -> AspectRatio.SQUARE_1x1
         }
 
-        val imageCandidates = listOf(MODEL_IMAGE, MODEL_IMAGE_LITE)
+        val imageCandidates = listOf(MODEL_IMAGE, MODEL_PRO_IMAGE, MODEL_IMAGE_LITE)
         var lastFailure: FirebaseImageResult.Failure? = null
         val sourceBitmap = decodeBase64ToBitmap(attachedImageBase64)
 
-        for (imgModel in imageCandidates) {
-            val startMs = System.currentTimeMillis()
-            try {
-                val res = withTimeout(IMAGE_TIMEOUT_MS) {
-                    val model = aiClient.generativeModel(
-                        modelName = imgModel,
-                        generationConfig = generationConfig {
-                            responseModalities = listOf(ResponseModality.TEXT, ResponseModality.IMAGE)
-                            imageConfig = ImageConfig.builder()
-                                .setAspectRatio(resolvedAspect)
-                                .setImageSize(ImageSize.SIZE_1K)
-                                .build()
+        suspend fun attemptModel(imgModel: String, includeImageConfig: Boolean): FirebaseImageResult {
+            val config = if (includeImageConfig) {
+                generationConfig {
+                    responseModalities = listOf(ResponseModality.TEXT, ResponseModality.IMAGE)
+                    imageConfig = ImageConfig.builder()
+                        .setAspectRatio(resolvedAspect)
+                        .setImageSize(ImageSize.SIZE_1K)
+                        .build()
+                }
+            } else {
+                generationConfig {
+                    responseModalities = listOf(ResponseModality.IMAGE)
+                }
+            }
+            return withTimeout(IMAGE_TIMEOUT_MS) {
+                val startMs = System.currentTimeMillis()
+                val model = aiClient.generativeModel(
+                    modelName = imgModel,
+                    generationConfig = config
+                )
+                val inputContent = content {
+                    text(
+                        if (sourceBitmap != null) {
+                            "Edit and transform the provided image according to this instruction cleanly and photorealistically: $prompt"
+                        } else {
+                            prompt
                         }
                     )
-
-                    val inputContent = content {
-                        text(
-                            if (sourceBitmap != null) {
-                                "Edit and transform the provided image according to this instruction cleanly and photorealistically: $prompt"
-                            } else {
-                                prompt
-                            }
-                        )
-                        if (sourceBitmap != null) {
-                            image(sourceBitmap)
-                        }
-                    }
-
-                    val response = model.generateContent(inputContent)
-                    val imagePart = response.candidates.firstOrNull()
-                        ?.content?.parts
-                        ?.filterIsInstance<ImagePart>()
-                        ?.firstOrNull()
-
-                    val bitmap: Bitmap? = imagePart?.image
-                    val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
-                    if (bitmap != null) {
-                        val outDir = File(appContext.filesDir, "generated_images").apply {
-                            if (!exists()) mkdirs()
-                        }
-                        val outFile = File(outDir, "ayra_img_${System.currentTimeMillis()}.png")
-                        FileOutputStream(outFile).use { fos ->
-                            bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
-                        }
-                        AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, true, elapsed)
-                        val label = if (imgModel == MODEL_IMAGE) "Gemini 3.1 Flash Image 🎨" else "Gemini 3.1 Flash-Lite Image 🎨"
-                        FirebaseImageResult.Success(
-                            file = outFile,
-                            caption = response.text?.trim().orEmpty(),
-                            modelUsed = label
-                        )
-                    } else {
-                        AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, false, elapsed)
-                        val textReason = response.text?.trim().orEmpty()
-                        FirebaseImageResult.Failure(
-                            userMessage = textReason.ifBlank {
-                                "Image model did not return an image frame for this prompt."
-                            }
-                        )
+                    if (sourceBitmap != null) {
+                        image(sourceBitmap)
                     }
                 }
+                val response = model.generateContent(inputContent)
+                val imagePart = response.candidates.firstOrNull()
+                    ?.content?.parts
+                    ?.filterIsInstance<ImagePart>()
+                    ?.firstOrNull()
+
+                val bitmap: Bitmap? = imagePart?.image
+                val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                if (bitmap != null) {
+                    val outDir = File(appContext.filesDir, "generated_images").apply {
+                        if (!exists()) mkdirs()
+                    }
+                    val outFile = File(outDir, "ayra_img_${System.currentTimeMillis()}.png")
+                    FileOutputStream(outFile).use { fos ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 95, fos)
+                    }
+                    AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, true, elapsed)
+                    val label = when (imgModel) {
+                        MODEL_IMAGE -> "Nano Banana 2.1 🎨"
+                        MODEL_PRO_IMAGE -> "Gemini 3 Pro Image 🎨"
+                        else -> "Gemini 3.1 Flash-Lite Image 🎨"
+                    }
+                    FirebaseImageResult.Success(
+                        file = outFile,
+                        caption = response.text?.trim().orEmpty(),
+                        modelUsed = label
+                    )
+                } else {
+                    AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, false, elapsed)
+                    val textReason = response.text?.trim().orEmpty()
+                    FirebaseImageResult.Failure(
+                        userMessage = textReason.ifBlank {
+                            "Image model did not return an image frame for this prompt."
+                        }
+                    )
+                }
+            }
+        }
+
+        for (imgModel in imageCandidates) {
+            val startMs = System.currentTimeMillis()
+            var configMode = true
+            try {
+                val res = attemptModel(imgModel, includeImageConfig = true)
                 if (res is FirebaseImageResult.Success) return@withContext res
                 lastFailure = res as FirebaseImageResult.Failure
             } catch (e: TimeoutCancellationException) {
@@ -624,26 +685,48 @@ class FirebaseAiEngine(private val context: Context?) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (configMode && isImageConfigUnsupportedError(e)) {
+                    configMode = false
+                    try {
+                        val fallbackRes = attemptModel(imgModel, includeImageConfig = false)
+                        if (fallbackRes is FirebaseImageResult.Success) return@withContext fallbackRes
+                        lastFailure = fallbackRes as FirebaseImageResult.Failure
+                        continue
+                    } catch (e2: CancellationException) {
+                        throw e2
+                    } catch (e2: Exception) {
+                        val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                        AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, false, elapsed)
+                        val msg2 = e2.localizedMessage ?: e2.message ?: "Image generation failed"
+                        Log.w(TAG, "generateOrEditImage minimal retry error ($imgModel): $msg2", e2)
+                        lastFailure = FirebaseImageResult.Failure(userMessage = msg2)
+                        continue
+                    }
+                }
                 val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
                 AiUsageTracker.recordCall(appContext, AiProviderType.GEMINI, false, elapsed)
                 val msg = e.localizedMessage ?: e.message ?: "Image generation failed"
                 val isQuotaOrBilling = msg.contains("quota", ignoreCase = true) ||
                     msg.contains("billing", ignoreCase = true) ||
+                    msg.contains("permission_denied", ignoreCase = true) ||
+                    msg.contains("resource_exhausted", ignoreCase = true) ||
                     msg.contains("429") ||
                     msg.contains("403") ||
-                    msg.contains("AppCheck", ignoreCase = true)
+                    msg.contains("AppCheck", ignoreCase = true) ||
+                    msg.contains("app check", ignoreCase = true)
                 Log.w(TAG, "generateOrEditImage error ($imgModel): $msg", e)
                 lastFailure = FirebaseImageResult.Failure(
                     userMessage = msg,
                     isQuotaOrBilling = isQuotaOrBilling
                 )
+                if (isQuotaOrBilling) break
             }
         }
         lastFailure ?: FirebaseImageResult.Failure("Image generation unavailable.")
     }
 
     /**
-     * Transcribes or analyzes recorded audio via Gemini 3.6 Flash multimodal inlineData.
+     * Transcribes or analyzes recorded audio via Gemini 3.8 Flash multimodal inlineData.
      */
     suspend fun transcribeAudioFile(
         audioFile: File,

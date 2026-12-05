@@ -83,8 +83,8 @@ class ExternalAiProviders @JvmOverloads constructor(
 
         const val GEMINI_FLASH_MODEL = ModelCatalog.GEMINI_FLASH_MODEL
         const val GEMINI_PRO_MODEL = ModelCatalog.GEMINI_PRO_MODEL
+        const val GEMINI_HYDROGEN_MODEL = ModelCatalog.GEMINI_HYDROGEN_MODEL
         const val GEMINI_FLASH_LITE_MODEL = ModelCatalog.GEMINI_FAST_LITE_MODEL
-        const val GEMINI_FLASH_35_MODEL = ModelCatalog.GEMINI_FLASH_35_MODEL
         const val GEMINI_GEMMA4_MODEL = ModelCatalog.GEMINI_GEMMA4_MODEL
 
         const val OPENAI_DEFAULT_MODEL = ModelCatalog.OPENAI_DEFAULT_MODEL

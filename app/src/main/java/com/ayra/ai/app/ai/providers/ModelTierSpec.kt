@@ -73,7 +73,7 @@ enum class ModelTier(
     ),
     DEEPSEEK_HARNESS(
         id = "deepseek_harness",
-        displayName = "DeepSeek V4 Pro (Harness CoT) 🔬",
+        displayName = "DeepSeek Reasoner (Harness CoT) 🔬",
         providerName = "DeepSeek / SambaNova / OpenRouter",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -84,7 +84,7 @@ enum class ModelTier(
     ),
     OPENROUTER_DEEPSEEK(
         id = "deepseek_r1",
-        displayName = "DeepSeek V4 Pro (Chain-of-Thought) 🧠",
+        displayName = "DeepSeek Reasoner (Chain-of-Thought) 🧠",
         providerName = "DeepSeek / OpenRouter",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -213,7 +213,7 @@ enum class ModelTier(
     ): String? {
         val directive = when (this) {
             DEEPSEEK_HARNESS, OPENROUTER_DEEPSEEK ->
-                "[DEEPSEEK V4 PRO MODE]: Use rigorous step-by-step verification and mathematical/algorithmic precision in the user's language."
+                "[DEEPSEEK REASONER MODE]: Use rigorous step-by-step verification and mathematical/algorithmic precision in the user's language."
             SECURITY_RESEARCH -> buildString {
                 append(SecurityResearchEngine.SAFE_DEFENSIVE_PROMPT)
                 val grounding = try {
@@ -295,7 +295,7 @@ enum class ModelTier(
             Regex("\\b(prove|theorem|integral|derivative|equation|complexity|algorithm|সমীকরণ|প্রমাণ)\\b")
                 .containsMatchIn(lower)
         if (isMathOrProof) {
-            sections.add("[DEEPSEEK V4 PRO AUTO VERIFICATION]: Verify every intermediate calculation step and edge case before stating the final conclusion.")
+            sections.add("[DEEPSEEK REASONER AUTO VERIFICATION]: Verify every intermediate calculation step and edge case before stating the final conclusion.")
         }
 
         return sections.joinToString("\n\n").ifBlank { null }

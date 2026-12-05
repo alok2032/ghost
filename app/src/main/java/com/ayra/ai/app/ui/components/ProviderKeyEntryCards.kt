@@ -360,7 +360,7 @@ private fun saveProviderKey(context: Context, provider: AiProviderType, key: Str
         AiProviderType.MISTRAL -> AyraPreferences.setMistralKey(context, key)
         AiProviderType.PERPLEXITY -> AyraPreferences.setPerplexityKey(context, key)
         AiProviderType.OPENROUTER -> AyraPreferences.setCustomOpenRouterKey(context, key)
-        AiProviderType.LOCAL_OLLAMA -> AyraPreferences.setCustomEndpointUrl(context, key)
+        AiProviderType.LOCAL_OLLAMA -> AyraPreferences.setOllamaHost(context, key)
         AiProviderType.OMNI_ROUTE -> {}
     }
     ExternalAiProviders.clearDynamicModelCache(provider)

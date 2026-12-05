@@ -490,7 +490,14 @@ class AyraHighLoadStressTest {
         )
 
         val codingRoute = providers.getOptimalModelForRoutingMode(com.ayra.ai.app.ai.providers.AiRoutingMode.CODING)
-        assertTrue(codingRoute.second.contains("sonnet") || codingRoute.second.contains("coder") || codingRoute.second.contains("codestral") || codingRoute.second.contains("pro"))
+        assertTrue(
+            codingRoute.second.contains("sonnet") ||
+                codingRoute.second.contains("coder") ||
+                codingRoute.second.contains("codestral") ||
+                codingRoute.second.contains("pro") ||
+                codingRoute.second.contains("nemotron") ||
+                codingRoute.second.contains("free")
+        )
 
         val localRoute = providers.getOptimalModelForRoutingMode(com.ayra.ai.app.ai.providers.AiRoutingMode.PRIVACY_LOCAL)
         assertNotNull(localRoute.first)

@@ -383,24 +383,17 @@ object AyraAgentOrchestrator {
         val clean = prompt.trim()
         if (clean.length < 6) return false
         val lower = clean.lowercase(Locale.ROOT)
-        if (com.ayra.ai.app.ai.GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(clean)) return true
         if (com.ayra.ai.app.ai.AutonomousKnowledgeEngine.tryCalculateMath(clean) != null) return false
+        if (com.ayra.ai.app.ai.GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(clean)) return true
         if (com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(clean)) return true
         return domain == AgentDomain.RESEARCH_AGENT ||
             domain == AgentDomain.EDUCATION_AGENT ||
-            domain == AgentDomain.CYBER_DEFENSE_AGENT ||
-            domain == AgentDomain.GENERAL_ASSISTANT ||
             lower.contains("wiki") || lower.contains("উইকি") ||
-            lower.contains("?") || lower.contains("কি") || lower.contains("কী") ||
-            lower.contains("explain") || lower.contains("history") || lower.contains("who ") ||
-            lower.contains("what ") || lower.contains("why ") || lower.contains("how ") ||
             lower.contains("latest") || lower.contains("newest") || lower.contains("release") ||
-            lower.contains("version") || lower.contains("update") || lower.contains("deprecated") ||
-            lower.contains("changelog") || lower.contains("2025") || lower.contains("2026") ||
-            lower.contains("2027") ||
-            lower.contains("kobe") || lower.contains("kothay") || lower.contains("koto") ||
-            lower.contains("dam") || lower.contains("notun") || lower.contains("khobor") ||
-            lower.contains("kivabe")
+            lower.contains("version") || lower.contains("changelog") || lower.contains("deprecated") ||
+            lower.contains("notun") || lower.contains("khobor") ||
+            lower.contains("খবর") || lower.contains("নতুন") ||
+            lower.contains("2025") || lower.contains("2026") || lower.contains("2027")
     }
 
     /**
@@ -479,8 +472,14 @@ object AyraAgentOrchestrator {
     }
 
     private fun isImageIntent(text: String): Boolean {
-        return (text.contains("image") || text.contains("photo") || text.contains("picture") || text.contains("ছবি") || text.contains("ফটো") || text.contains("আঁকো")) &&
-                (text.contains("draw") || text.contains("paint") || text.contains("create") || text.contains("generate") || text.contains("বানাও") || text.contains("আঁক") || text.startsWith("photo:") || text.startsWith("ছবি:"))
+        return (text.contains("image") || text.contains("photo") || text.contains("picture") || text.contains("pic") ||
+                text.contains("wallpaper") || text.contains("chobi") || text.contains("ছবি") || text.contains("ফটো") ||
+                text.contains("পিক") || text.contains("আঁকো")) &&
+                (text.contains("draw") || text.contains("paint") || text.contains("create") || text.contains("generate") ||
+                    text.contains("make") || text.contains("edit") || text.contains("বানাও") || text.contains("আঁক") ||
+                    text.contains("তৈরি") || text.contains("দাও") || text.contains("দিন") || text.contains("চাই") ||
+                    text.contains("dao") || text.contains("daw") || text.contains("banano") ||
+                    text.startsWith("photo:") || text.startsWith("ছবি:"))
     }
 
     private fun isCodingIntent(text: String): Boolean {

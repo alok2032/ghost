@@ -176,8 +176,9 @@ class ZeroSetupAndMediaIntegrityTest {
     fun modelCatalogAndExecutorsStayAlignedWithCentralizedConstants() {
         val imageEntry = ModelCatalog.findEntry(AiProviderType.GEMINI, FirebaseAiEngine.MODEL_IMAGE)
         assertNotNull("Image model entry must exist in ModelCatalog for FirebaseAiEngine.MODEL_IMAGE", imageEntry)
-        assertEquals("gemini-3.1-flash-image", imageEntry?.id)
-        val removedTts = ModelCatalog.findEntry(AiProviderType.GEMINI, "gemini-3.1-flash-tts-preview")
-        assertEquals(null, removedTts)
+        assertEquals("gemini-nano-banana-2.1", imageEntry?.id)
+        val ttsEntry = ModelCatalog.findEntry(AiProviderType.GEMINI, ModelCatalog.GEMINI_TTS_MODEL)
+        assertNotNull("Official TTS model entry must exist in ModelCatalog", ttsEntry)
+        assertEquals("gemini-3.1-flash-tts-preview", ttsEntry?.id)
     }
 }

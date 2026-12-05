@@ -21,10 +21,11 @@ internal object ProviderGeminiTransport {
 
     private fun nextGeminiFallback(currentModel: String): String? {
         return when (currentModel) {
-            ExternalAiProviders.GEMINI_PRO_MODEL -> ExternalAiProviders.GEMINI_FLASH_MODEL
+            ExternalAiProviders.GEMINI_PRO_MODEL -> ExternalAiProviders.GEMINI_HYDROGEN_MODEL
+            ExternalAiProviders.GEMINI_HYDROGEN_MODEL -> ExternalAiProviders.GEMINI_FLASH_MODEL
             ExternalAiProviders.GEMINI_FLASH_MODEL -> ExternalAiProviders.GEMINI_FLASH_LITE_MODEL
-            ExternalAiProviders.GEMINI_FLASH_LITE_MODEL -> ModelCatalog.GEMINI_FLASH_35_MODEL
-            ModelCatalog.GEMINI_FLASH_35_MODEL -> null
+            ExternalAiProviders.GEMINI_FLASH_LITE_MODEL -> ExternalAiProviders.GEMINI_GEMMA4_MODEL
+            ExternalAiProviders.GEMINI_GEMMA4_MODEL -> null
             else -> ExternalAiProviders.GEMINI_FLASH_MODEL
         }
     }

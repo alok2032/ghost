@@ -66,20 +66,23 @@ internal data class ProviderPoolCacheEntry(
 
 internal object ProviderPoolQueryClassifier {
     private val timeSensitiveKeywords = listOf(
-        "today", "yesterday", "tomorrow", "latest", "news", "price",
-        "current", "currently", "recent", "live", "breaking", "headline",
-        "score", "match", "election", "stock", "crypto", "exchange rate",
-        "update", "release", "version", "weather", "at present", "present",
-        "right now", "incumbent", "chief minister", "prime minister",
+        "today", "todays", "today's", "yesterday", "tomorrow", "latest", "news", "price",
+        "current", "currently", "current affairs", "recent", "recent developments", "live",
+        "breaking", "headline", "headlines", "report", "reports", "trending", "viral",
+        "what happened", "score", "match", "election", "stock", "stock market", "share market",
+        "nifty", "sensex", "crypto", "exchange rate", "gold rate", "petrol", "diesel",
+        "war", "budget", "update", "release", "version", "weather", "at present", "present",
+        "right now", "incumbent", "chief minister", "prime minister", "this week", "this month",
         "president", "governor", "minister", "chairman", "winner",
         "standing", "ranking", "who won", "who is", "who are", "champion",
         "ipl score", "latest update", "weather today", "today news", "today's news",
-        "ajke", "ajker", "aaj", "aajker", "kal", "notun", "khobor", "khabar", "desh bidesher",
+        "ajke", "ajker", "aaj", "aajker", "aajke", "kal", "notun", "khobor", "khabar", "desh bidesher",
         "ekhon", "samprotik", "taza", "taza khobor", "bortoman", "bortomane",
-        "ei muhurte", "ke ache", "ke holo", "dam koto", "khela",
+        "ei muhurte", "ke ache", "ke holo", "ki holo", "dam koto", "sonar dam", "khela", "abohawa",
         "abhi", "kaun hai", "taaza",
-        "2026", "2027",
+        "2025", "2026", "2027",
         "বর্তমান", "এখনকার", "আজ", "আজকে", "আজকের", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
+        "রিপোর্ট", "ঘটনা", "তাজা", "সদ্য", "আবহাওয়া", "আবহাওয়া", "যুদ্ধ", "বাজেট",
         "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম",
         "মুখ্যমন্ত্রী", "প্রধানমন্ত্রী", "কে এখন", "নতুন"
     )

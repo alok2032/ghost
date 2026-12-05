@@ -227,6 +227,36 @@ object DocumentExporters {
     }
 
     private fun buildPureKotlinPdfBytes(title: String, content: String): ByteArray {
+        fun normalizeForWinAnsi(raw: String): String {
+            val sb = StringBuilder(raw.length)
+            for (ch in raw) {
+                when (ch) {
+                    '\u2014' -> sb.append("--")
+                    '\u2013', '\u2212' -> sb.append('-')
+                    '\u2022', '\u25E6', '\u2023' -> sb.append('*')
+                    '\u201C', '\u201D', '\u201E' -> sb.append('"')
+                    '\u2018', '\u2019', '\u201A' -> sb.append('\'')
+                    '\u2026' -> sb.append("...")
+                    '\u0964', '\u0965' -> sb.append('.')
+                    '\u00A0', '\u2007', '\u202F' -> sb.append(' ')
+                    '\u200B', '\u200C', '\u200D', '\uFEFF', '\u200E', '\u200F' -> Unit
+                    '\u00D7' -> sb.append('x')
+                    '\u00F7' -> sb.append('/')
+                    '\u00B1' -> sb.append("+/-")
+                    '\u2192' -> sb.append("->")
+                    '\u2190' -> sb.append("<-")
+                    '\u2713', '\u2714' -> sb.append("[OK]")
+                    '\u26A0' -> sb.append("[!]")
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        val normalizedTitle = normalizeForWinAnsi(title)
+        val normalizedContent = normalizeForWinAnsi(content)
+        var droppedNonLatin = false
+
         fun escapePdfText(s: String): String = buildString {
             for (ch in s) {
                 when (ch) {
@@ -234,13 +264,31 @@ object DocumentExporters {
                     '(' -> append("\\(")
                     ')' -> append("\\)")
                     in '\u0020'..'\u007E' -> append(ch)
-                    else -> append('?')
+                    '\t' -> append("    ")
+                    else -> {
+                        if (!Character.isWhitespace(ch)) {
+                            droppedNonLatin = true
+                        }
+                        append('?')
+                    }
                 }
             }
         }
 
+        // Pre-scan to detect whether any non-Latin characters exist
+        (normalizedTitle + "\n" + normalizedContent).forEach { ch ->
+            if (ch !in '\u0020'..'\u007E' && ch != '\n' && ch != '\r' && ch != '\t' && !Character.isWhitespace(ch)) {
+                droppedNonLatin = true
+            }
+        }
+
         val wrappedLines = mutableListOf<String>()
-        val rawLines = content.replace("\r\n", "\n").split("\n")
+        if (droppedNonLatin) {
+            wrappedLines.add("[Note: Non-Latin characters could not be rendered in PDF fallback;")
+            wrappedLines.add("open Markdown or TXT export for full Unicode text.]")
+            wrappedLines.add("")
+        }
+        val rawLines = normalizedContent.replace("\r\n", "\n").split("\n")
         for (line in rawLines) {
             val cleaned = line.trimEnd()
             if (cleaned.isEmpty()) {
@@ -258,7 +306,7 @@ object DocumentExporters {
 
         val streamContent = buildString {
             append("BT\n")
-            append("/F1 15 Tf\n42 790 Td\n(").append(escapePdfText(title.take(70))).append(") Tj\n")
+            append("/F1 15 Tf\n42 790 Td\n(").append(escapePdfText(normalizedTitle.take(70))).append(") Tj\n")
             append("/F1 10.5 Tf\n0 -22 Td\n14 TL\n")
             for (line in wrappedLines) {
                 append("(").append(escapePdfText(line)).append(") Tj\nT*\n")

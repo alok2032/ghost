@@ -45,7 +45,7 @@ enum class AiModelTier(
     ),
     GEMINI_FLASH(
         id = "gemini_flash",
-        displayName = "Gemini 3.6 Flash Live ⚡",
+        displayName = "Gemini 3.8 Flash Live ⚡",
         providerName = "Google AI / Firebase AI Logic",
         speedLabel = "Ultra Fast ⚡⚡",
         reasoningLabel = "High + Web Grounding 🌐",
@@ -54,7 +54,7 @@ enum class AiModelTier(
     ),
     GEMINI_PRO(
         id = "gemini_pro",
-        displayName = "Gemini 3.1 Pro Deep Reasoning 🧠",
+        displayName = "Gemini 4 Argon Deep Reasoning 🧠",
         providerName = "Google AI Frontier",
         speedLabel = "Deep Reasoning ⏳",
         reasoningLabel = "Chain-of-Thought & Coding 🧠🧠",
@@ -63,7 +63,7 @@ enum class AiModelTier(
     ),
     DEEPSEEK_HARNESS(
         id = "deepseek_harness",
-        displayName = "DeepSeek V4 Pro (Harness CoT) 🔬",
+        displayName = "DeepSeek Reasoner (Harness CoT) 🔬",
         providerName = "deepseek-ai/deepseek-harness",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -72,7 +72,7 @@ enum class AiModelTier(
     ),
     OPENROUTER_DEEPSEEK(
         id = "deepseek_r1",
-        displayName = "DeepSeek V4 Pro (Chain-of-Thought) 🧠",
+        displayName = "DeepSeek Reasoner (Chain-of-Thought) 🧠",
         providerName = "DeepSeek / OpenRouter",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
@@ -369,7 +369,7 @@ class UnifiedAiEngine @JvmOverloads constructor(
             if (geminiApiKey.isNotBlank() && geminiAllowed) {
                 val res = specializedExecutors.queryGeminiPro(codePrompt, attachedImageBase64, currentPersona)
                 if (res.isNotBlank()) {
-                    return@withContext AiResponse(text = res, craftType = "CODE_PROJECT", craftPayload = cleanPrompt, modelUsed = "Gemini 3.1 Pro Code Architect 🚀")
+                    return@withContext AiResponse(text = res, craftType = "CODE_PROJECT", craftPayload = cleanPrompt, modelUsed = "Gemini 4 Argon Code Architect 🚀")
                 }
             }
             if (context != null && FirebaseAiEngine.isAvailable(context) && geminiAllowed) {
@@ -525,7 +525,7 @@ class UnifiedAiEngine @JvmOverloads constructor(
                 }
                 if (geminiApiKey.isNotBlank() && canDirectGemini) {
                     val res = specializedExecutors.queryGeminiFlash(effectivePrompt, attachedImageBase64, currentPersona)
-                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.6 Flash Live ⚡"))
+                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.8 Flash Live ⚡"))
                 }
             }
             AiModelTier.OPENROUTER_LLAMA -> {
@@ -535,7 +535,7 @@ class UnifiedAiEngine @JvmOverloads constructor(
                 }
                 if (geminiApiKey.isNotBlank() && canDirectGemini) {
                     val res = specializedExecutors.queryGeminiFlash(effectivePrompt, attachedImageBase64, currentPersona)
-                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.6 Flash Live ⚡"))
+                    if (res.isNotBlank()) return@withContext emitResponse(AiResponse(text = res, modelUsed = "Gemini 3.8 Flash Live ⚡"))
                 }
             }
             AiModelTier.OPEN_WEIGHTS -> if (context != null) {
@@ -583,17 +583,17 @@ class UnifiedAiEngine @JvmOverloads constructor(
 
         if (geminiApiKey.isNotBlank() && canDirectGemini) {
             val fastRes = specializedExecutors.queryGeminiFlash(effectivePrompt, attachedImageBase64, currentPersona)
-            if (fastRes.isNotBlank()) return@withContext emitResponse(AiResponse(text = fastRes, modelUsed = "Gemini 3.6 Flash Live ⚡"))
+            if (fastRes.isNotBlank()) return@withContext emitResponse(AiResponse(text = fastRes, modelUsed = "Gemini 3.8 Flash Live ⚡"))
         } else if (context != null && FirebaseAiEngine.isAvailable(context) && canDirectGemini) {
             try {
                 val fbRes = FirebaseAiEngine(context).generateTextDetailed(
                     prompt = effectivePrompt,
                     imageBase64 = attachedImageBase64,
-                    modelName = FirebaseAiEngine.MODEL_FLASH,
+                    modelName = FirebaseAiEngine.MODEL_HYDROGEN,
                     enableSearchGrounding = true
                 )
                 if (fbRes.text.isNotBlank()) {
-                    return@withContext emitResponse(AiResponse(text = fbRes.text, modelUsed = "Firebase Gemini Flash ⚡"))
+                    return@withContext emitResponse(AiResponse(text = fbRes.text, modelUsed = "Gemini 4 Hydrogen (Firebase AI) ⚡"))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -634,7 +634,7 @@ class UnifiedAiEngine @JvmOverloads constructor(
             lower.contains("বিজ্ঞান") || lower.contains("গবেষণা") ||
             lower.contains("পিডিএফ")
 
-        if (isDeepMathOrCode) return Pair(AiModelTier.GEMINI_PRO, "Gemini 3.1 Pro Reasoning 🧠 (Auto: Code & Science)")
+        if (isDeepMathOrCode) return Pair(AiModelTier.GEMINI_PRO, "Gemini 4 Argon Reasoning 🧠 (Auto: Code & Science)")
 
         val logicEnRegex = Regex("""\b(philosophy|riddle|step by step|logic|debate|chain of thought)\b""")
         val isLogicOrPhilosophy = logicEnRegex.containsMatchIn(lower) ||
@@ -645,7 +645,7 @@ class UnifiedAiEngine @JvmOverloads constructor(
         if (isLogicOrPhilosophy && openRouterApiKey.isNotBlank()) {
             return Pair(AiModelTier.OPENROUTER_DEEPSEEK, "DeepSeek / OpenRouter Qwen 🧠 (Auto: Chain-of-Thought)")
         } else if (isLogicOrPhilosophy) {
-            return Pair(AiModelTier.GEMINI_FLASH, "Gemini 3.6 Flash Live ⚡ (Auto: Deep Logic)")
+            return Pair(AiModelTier.GEMINI_FLASH, "Gemini 3.8 Flash Live ⚡ (Auto: Deep Logic)")
         }
 
         val creativeEnRegex = Regex("""\b(poem|story|translate|essay|creative)\b""")
@@ -658,6 +658,6 @@ class UnifiedAiEngine @JvmOverloads constructor(
             return Pair(AiModelTier.OPENROUTER_LLAMA, "Llama 3.3 70B 🌐 (Auto: Literature & Translation)")
         }
 
-        return Pair(AiModelTier.GEMINI_FLASH, "Gemini 3.6 Flash Live ⚡ (Auto: Ultra-Fast)")
+        return Pair(AiModelTier.GEMINI_FLASH, "Gemini 3.8 Flash Live ⚡ (Auto: Ultra-Fast)")
     }
 }
