@@ -112,18 +112,18 @@ internal object AiStudioImageFallbackHelper {
         if (!canRunTextAi) return@withContext null
 
         val (width, height) = when (aspectRatio.trim()) {
-            "16:9" -> 960 to 540
-            "9:16" -> 540 to 960
-            else -> 800 to 800
+            "16:9" -> 1024 to 576
+            "9:16" -> 576 to 1024
+            else -> 1024 to 1024
         }
 
         val svgPrompt = """
-            Create a visually stunning, richly layered SVG illustration depicting: "$cleanSubject" (original user request: "$prompt").
+            Create a visually rich, finely shaded multi-layer SVG illustration depicting: "$cleanSubject" (original user request: "$prompt").
             Requirements:
             - Root element: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $width $height" width="$width" height="$height">
-            - Include atmospheric background <defs> with <linearGradient> or <radialGradient> lighting.
-            - Draw at least 10 detailed recognizable shapes (<path>, <circle>, <ellipse>, <polygon>, <rect>) with harmonious colors, highlights, shadows, and clear visual composition of "$cleanSubject".
-            - Do NOT embed external URLs, scripts, or <image> tags. Use pure vector shapes supported cleanly (`rect`, `circle`, `ellipse`, `line`, `polygon`, `path`).
+            - Define rich lighting gradients in <defs> using <linearGradient> and <radialGradient>.
+            - Group foreground, midground, and lighting highlights cleanly using <g transform="translate(...) scale(...) rotate(...)"> layers and at least 14 expressive vector shapes (<path>, <circle>, <ellipse>, <polygon>, <rect>, <polyline>).
+            - Do NOT embed external URLs, scripts, or <image> tags.
             - Output ONLY raw valid `<svg ...>...</svg>` XML without markdown code fences or commentary.
         """.trimIndent()
 

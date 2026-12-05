@@ -53,6 +53,8 @@ object SecureKeyStore {
     const val KEY_SAMBANOVA = "sambanova_api_key"
     const val KEY_COMFYUI_URL = "comfyui_server_url"
     const val KEY_POLLINATIONS = "pollinations_api_key"
+    const val KEY_OPEN_GEN_AI_MUAPI = "open_gen_ai_muapi_key"
+    const val KEY_OPEN_GEN_AI_BASE_URL = "open_gen_ai_base_url"
     const val KEY_BACKEND_GATEWAY_URL = "backend_gateway_url"
     const val KEY_BACKEND_REMOTE_CONFIG_URL = "backend_remote_config_url"
 

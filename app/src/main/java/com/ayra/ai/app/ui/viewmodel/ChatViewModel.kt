@@ -245,7 +245,8 @@ class ChatViewModel(
         tier: String = _selectedModelTier.value,
         cloudRepo: AyraCloudRepository? = null,
         onSpeakResponse: (String) -> Unit = {},
-        onMissingPrompt: () -> Unit = {}
+        onMissingPrompt: () -> Unit = {},
+        context: Context? = null
     ) {
         viewModelScope.launch {
             val currentList = messages.value
@@ -254,25 +255,40 @@ class ChatViewModel(
                 onMissingPrompt()
                 return@launch
             }
-            val precedingPrompt = currentList.take(idx).lastOrNull { it.role == "user" && it.content.isNotBlank() }
+            val precedingPrompt = currentList.take(idx).lastOrNull {
+                it.role == "user" && (it.content.isNotBlank() || !it.attachedImagePath.isNullOrBlank())
+            }
             if (precedingPrompt == null) {
                 onMissingPrompt()
                 return@launch
             }
             if (!tryStartSending()) return@launch
+            val reloadedImageBase64 = if (context != null && !precedingPrompt.attachedImagePath.isNullOrBlank()) {
+                withContext(Dispatchers.IO) {
+                    com.ayra.ai.app.ui.components.chat.ChatScreenMediaHelper.loadAttachmentBase64(
+                        context = context,
+                        attachedUriStr = precedingPrompt.attachedImagePath,
+                        docBase64Image = null
+                    )
+                }
+            } else null
+
             if (assistantMessage.id > 0L) {
                 withContext(Dispatchers.IO) {
                     repository?.deleteMessage(assistantMessage.sessionId, assistantMessage.id)
                 }
             }
             val historyUpToPrompt = currentList.take(idx).dropLast(1)
+            val effectivePrompt = precedingPrompt.content.ifBlank {
+                "Analyze or edit the attached image"
+            }
             launchOrchestratedInference(
                 orchestrator = orchestrator,
-                prompt = precedingPrompt.content,
+                prompt = effectivePrompt,
                 persona = persona,
                 tier = tier,
                 history = historyUpToPrompt,
-                imageBase64 = null,
+                imageBase64 = reloadedImageBase64,
                 documentText = null,
                 documentName = null,
                 cloudRepo = cloudRepo,

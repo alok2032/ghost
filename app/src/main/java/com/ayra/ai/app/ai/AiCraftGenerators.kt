@@ -14,7 +14,11 @@ import com.ayra.ai.app.ai.studios.AiHordeImageResult
 import com.ayra.ai.app.ai.studios.AiStudioImageFallbackHelper
 import com.ayra.ai.app.ai.studios.ComfyUiClient
 import com.ayra.ai.app.ai.studios.ComfyUiResult
+import com.ayra.ai.app.ai.studios.DirectImageProvidersClient
+import com.ayra.ai.app.ai.studios.DirectImageResult
 import com.ayra.ai.app.ai.studios.HyperframesEngine
+import com.ayra.ai.app.ai.studios.OpenGenAiResult
+import com.ayra.ai.app.ai.studios.OpenGenerativeAiClient
 import com.ayra.ai.app.ai.studios.OpenMontagePipelineEngine
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ExportPaths
@@ -101,9 +105,58 @@ internal class AiCraftGenerators(
         var hasRenderedVideo = false
         val localKeyframeFiles = mutableListOf<File>()
 
+        // 0. Open-Generative-AI (Anil-matcha/Open-Generative-AI / Muapi Wan 2.1 T2V / I2V MP4)
+        val isLocalOnlyAtStart = context != null && AyraPreferences.isLocalOnlyAiModeEnabled(context)
+        val allowExternalAtStart = context != null && !isLocalOnlyAtStart && AyraPreferences.hasExternalAiConsent(context)
+        val customOpenGenUrl = context?.let { AyraPreferences.getOpenGenAiBaseUrl(it) }.orEmpty()
+        val canUseOpenGenAi = context != null && !isLocalOnlyAtStart &&
+            OpenGenerativeAiClient.isConfigured(context) &&
+            (allowExternalAtStart || (customOpenGenUrl.isNotBlank() && !customOpenGenUrl.startsWith("https://", ignoreCase = true)))
+
+        var refinedVideoPrompt: String = cleanSubject
+        if (context != null && !isLocalOnlyAtStart) {
+            val (_, expandedVid) = AiStudioImageFallbackHelper.expandVisualPromptSmart(
+                context = context,
+                externalAiProviders = externalAiProviders,
+                firebaseAiEngine = firebaseAiEngine,
+                prompt = "$cleanSubject, ${higgsfieldPayload.lighting}, ${higgsfieldPayload.lensType}",
+                type = "VIDEO",
+                attachedImageBase64 = attachedImageBase64
+            )
+            refinedVideoPrompt = expandedVid
+        }
+
+        if (canUseOpenGenAi && context != null) {
+            val openGenVid = OpenGenerativeAiClient.generateVideo(
+                context = context,
+                prompt = refinedVideoPrompt,
+                aspectRatio = effectiveAspect,
+                attachedImageBase64 = attachedImageBase64,
+                durationSec = 5
+            )
+            if (openGenVid is OpenGenAiResult.MediaSuccess) {
+                val measuredDuration = readVideoDurationText(openGenVid.file)
+                if (measuredDuration != null) {
+                    finalJsonPayload = runCatching {
+                        JSONObject(higgsfieldPayload.jsonPayload).apply {
+                            put("localVideoPath", openGenVid.file.absolutePath)
+                            put("isStoryboardOnly", false)
+                            put("duration", measuredDuration)
+                            put("cameraMotion", "Wan 2.1 Neural Video MP4")
+                            put("studioStack", "Anil-matcha/Open-Generative-AI (${openGenVid.modelUsed})")
+                        }.toString()
+                    }.getOrDefault(higgsfieldPayload.jsonPayload)
+                    modelLabel = "Open-Generative-AI × Wan 2.1 Video 🎬"
+                    hasRenderedVideo = true
+                } else {
+                    runCatching { openGenVid.file.delete() }
+                }
+            }
+        }
+
         // 1. Direct ComfyUI Wan 2.1 MP4 if user runs a local/LAN ComfyUI server
         val comfyUrl = context?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
-        if (context != null && comfyUrl.isNotBlank()) {
+        if (!hasRenderedVideo && context != null && comfyUrl.isNotBlank()) {
             val outDir = File(context.filesDir, "generated_images")
             val comfyVid = ComfyUiClient().generateVideo(
                 baseUrl = comfyUrl,
@@ -141,73 +194,128 @@ internal class AiCraftGenerators(
         )
 
         if (!hasRenderedVideo && context != null) {
-            val (_, refinedFramePrompt) = AiStudioImageFallbackHelper.expandVisualPromptSmart(
-                context = context,
-                externalAiProviders = externalAiProviders,
-                firebaseAiEngine = firebaseAiEngine,
-                prompt = "$cleanSubject, ${higgsfieldPayload.lighting}, ${higgsfieldPayload.lensType}",
-                type = "VIDEO",
-                attachedImageBase64 = attachedImageBase64
-            )
+            val isLocalOnly = AyraPreferences.isLocalOnlyAiModeEnabled(context)
+            val allowExternal = !isLocalOnly && AyraPreferences.hasExternalAiConsent(context)
+            val pollinationsKey = if (allowExternal && AyraPreferences.isFreeAiPoolEnabled(context)) {
+                AyraPreferences.getPollinationsKey(context).trim()
+            } else {
+                ""
+            }
 
-            // 2a. Firebase AI Image keyframe (Blaze users)
-            if (FirebaseAiEngine.isAvailable(context)) {
-                val fbFrame = firebaseAiEngine.generateOrEditImage(
-                    prompt = refinedFramePrompt,
-                    attachedImageBase64 = attachedImageBase64,
-                    aspectRatio = effectiveAspect
-                )
-                if (fbFrame is FirebaseImageResult.Success) {
-                    localKeyframeFiles.add(fbFrame.file)
+            if (!isLocalOnly) {
+                val refinedFramePrompt = refinedVideoPrompt
+
+                val keyframeDeadlineMs = System.currentTimeMillis() + 20_000L
+                var firebaseImageHealthy = FirebaseAiEngine.isAvailable(context)
+                var directByokHealthy = allowExternal
+                var openGenHealthy = canUseOpenGenAi
+                val targetShots = montagePlan.shots.take(4)
+
+                for ((shotIdx, shot) in targetShots.withIndex()) {
+                    if (localKeyframeFiles.isNotEmpty() && System.currentTimeMillis() >= keyframeDeadlineMs) {
+                        break
+                    }
+                    val shotPrompt = if (shotIdx == 0) {
+                        refinedFramePrompt
+                    } else {
+                        "$refinedFramePrompt, ${shot.title}, ${shot.subtitle}, ${shot.cameraMove}"
+                    }
+                    var frameFile: File? = null
+
+                    // 2a0. Open-Generative-AI Studio keyframe when configured
+                    if (openGenHealthy) {
+                        val ogFrame = OpenGenerativeAiClient.generateOrEditImage(
+                            context = context,
+                            prompt = shotPrompt,
+                            aspectRatio = effectiveAspect,
+                            attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null
+                        )
+                        if (ogFrame is OpenGenAiResult.MediaSuccess) {
+                            frameFile = ogFrame.file
+                        } else {
+                            openGenHealthy = false
+                        }
+                    }
+
+                    // 2a. Firebase AI Image keyframe (Blaze projects)
+                    if (frameFile == null && firebaseImageHealthy) {
+                        val fbFrame = firebaseAiEngine.generateOrEditImage(
+                            prompt = shotPrompt,
+                            attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null,
+                            aspectRatio = effectiveAspect
+                        )
+                        if (fbFrame is FirebaseImageResult.Success) {
+                            frameFile = fbFrame.file
+                        } else {
+                            firebaseImageHealthy = false
+                        }
+                    }
+
+                    // 2b. Direct BYOK image providers (Gemini Studio / OpenAI / Hugging Face)
+                    if (frameFile == null && directByokHealthy) {
+                        when (
+                            val directFrame = DirectImageProvidersClient.generateBestDirectImage(
+                                context = context,
+                                prompt = shotPrompt,
+                                aspectRatio = effectiveAspect,
+                                attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null
+                            )
+                        ) {
+                            is DirectImageResult.Success -> frameFile = directFrame.file
+                            DirectImageResult.NoKeysConfigured -> directByokHealthy = false
+                            is DirectImageResult.Failure -> directByokHealthy = false
+                        }
+                    }
+
+                    // 2c. Keyed Pollinations (only when user explicitly holds a key, avoids HTTP 401)
+                    if (frameFile == null && pollinationsKey.isNotBlank()) {
+                        val url = AiMediaPromptSynthesizer.buildImageUrl(
+                            prompt = cleanSubject,
+                            seed = (100000..999999).random().toLong() + shotIdx * 31L,
+                            context = context,
+                            preExpandedPrompt = shotPrompt,
+                            aspectRatio = effectiveAspect
+                        )
+                        frameFile = withContext(Dispatchers.IO) {
+                            AiMediaPromptSynthesizer.downloadAndVerifyImageToLocalFile(
+                                context = context,
+                                imageUrl = url,
+                                bearerToken = pollinationsKey
+                            )
+                        }.getOrNull()
+                    }
+
+                    // 2d. Keyless AI Horde public SDXL diffusion keyframe (shot 1 only, 10s cap for smooth launch)
+                    if (frameFile == null && shotIdx == 0 && allowExternal) {
+                        val hordeFrame = AiHordeImageClient.generateImage(
+                            context = context,
+                            prompt = shotPrompt,
+                            aspectRatio = effectiveAspect,
+                            maxWaitMs = 10_000L,
+                            attachedImageBase64 = attachedImageBase64
+                        )
+                        if (hordeFrame is AiHordeImageResult.Success) {
+                            frameFile = hordeFrame.file
+                        }
+                    }
+
+                    // 2e. Spark-free Gemini 3.6 Flash SVG poster keyframe embedded cleanly into Hyperframes
+                    if (frameFile == null && hasCloudOrFirebaseAi()) {
+                        frameFile = AiStudioImageFallbackHelper.generateSvgArtworkPng(
+                            context = context,
+                            externalAiProviders = externalAiProviders,
+                            firebaseAiEngine = firebaseAiEngine,
+                            cleanSubject = "$cleanSubject — ${shot.title}",
+                            prompt = "$prompt (${shot.subtitle})",
+                            aspectRatio = effectiveAspect,
+                            attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null
+                        )
+                    }
+
+                    if (frameFile != null) {
+                        localKeyframeFiles.add(frameFile)
+                    }
                 }
-            }
-
-            // 2b. Keyed Pollinations (only when user explicitly holds a key, avoids HTTP 401)
-            val allowExternal = !AyraPreferences.isLocalOnlyAiModeEnabled(context) &&
-                AyraPreferences.hasExternalAiConsent(context)
-            val pollinationsKey = AyraPreferences.getPollinationsKey(context).trim()
-            if (localKeyframeFiles.isEmpty() && allowExternal && AyraPreferences.isFreeAiPoolEnabled(context) && pollinationsKey.isNotBlank()) {
-                val url = AiMediaPromptSynthesizer.buildImageUrl(
-                    prompt = cleanSubject,
-                    context = context,
-                    preExpandedPrompt = refinedFramePrompt,
-                    aspectRatio = effectiveAspect
-                )
-                val dl = withContext(Dispatchers.IO) {
-                    AiMediaPromptSynthesizer.downloadAndVerifyImageToLocalFile(
-                        context = context,
-                        imageUrl = url,
-                        bearerToken = pollinationsKey
-                    )
-                }.getOrNull()
-                if (dl != null) localKeyframeFiles.add(dl)
-            }
-
-            // 2c. Keyless AI Horde public SDXL diffusion keyframe (12s fast cap for smooth video launch)
-            if (localKeyframeFiles.isEmpty() && allowExternal) {
-                val hordeFrame = AiHordeImageClient.generateImage(
-                    context = context,
-                    prompt = refinedFramePrompt,
-                    aspectRatio = effectiveAspect,
-                    maxWaitMs = 12_000L
-                )
-                if (hordeFrame is AiHordeImageResult.Success) {
-                    localKeyframeFiles.add(hordeFrame.file)
-                }
-            }
-
-            // 2d. Spark-free Gemini 3.6 Flash SVG poster keyframe embedded cleanly into Hyperframes
-            if (localKeyframeFiles.isEmpty() && hasCloudOrFirebaseAi()) {
-                val vecPoster = AiStudioImageFallbackHelper.generateSvgArtworkPng(
-                    context = context,
-                    externalAiProviders = externalAiProviders,
-                    firebaseAiEngine = firebaseAiEngine,
-                    cleanSubject = cleanSubject,
-                    prompt = prompt,
-                    aspectRatio = effectiveAspect,
-                    attachedImageBase64 = attachedImageBase64
-                )
-                if (vecPoster != null) localKeyframeFiles.add(vecPoster)
             }
 
             val hyperframesHtml = HyperframesEngine.compileHtmlComposition(
@@ -254,13 +362,13 @@ internal class AiCraftGenerators(
 
         val replyText = if (isBengali) {
             when {
-                hasRenderedVideo -> "🎬 ComfyUI Wan 2.1 থেকে রেন্ডার করা আসল MP4 ভিডিও তৈরি হয়েছে:\n**${montagePlan.title}**\nনিচে ভিডিও প্লেয়ারে প্লে করুন।"
+                hasRenderedVideo -> "🎬 **${modelLabel}** থেকে রেন্ডার করা আসল MP4 ভিডিও তৈরি হয়েছে:\n**${montagePlan.title}**\nনিচে ভিডিও প্লেয়ারে প্লে করুন।"
                 isGfMode -> "🎬 সোনা, Hyperframes × OpenMontage × Higgsfield দিয়ে ৪-শটের ৬০fps অ্যানিমেটেড ভিডিও তৈরি করেছি:\n**${montagePlan.title}**\nসিন: $shotSummary ❤️"
                 else -> "🎬 **Hyperframes × OpenMontage × Higgsfield** অ্যানিমেটেড ভিডিও রেডি:\n**${montagePlan.title}**\nসিন প্ল্যান: $shotSummary\nক্যামেরা: ${montagePlan.cameraMotion} • লেন্স: ${montagePlan.lensType}"
             }
         } else {
             when {
-                hasRenderedVideo -> "🎬 Real MP4 video rendered via ComfyUI Wan 2.1 for:\n**${montagePlan.title}**"
+                hasRenderedVideo -> "🎬 Real MP4 video rendered via **$modelLabel** for:\n**${montagePlan.title}**"
                 isGfMode -> "🎬 Sweetheart, crafted a 60fps multi-scene video via Hyperframes × OpenMontage × Higgsfield:\n**${montagePlan.title}**\nShots: $shotSummary ❤️"
                 else -> "🎬 Live 60fps multi-scene video rendered via **Hyperframes × OpenMontage × Higgsfield**:\n**${montagePlan.title}**\nShots: $shotSummary\nCamera: ${montagePlan.cameraMotion} • Optics: ${montagePlan.lensType}"
             }
@@ -318,13 +426,67 @@ internal class AiCraftGenerators(
             else -> "1:1"
         }
 
-        // 1. Firebase AI Image (Blaze projects)
+        // 1. Expand prompt smartly FIRST when cloud/Firebase is allowed (Vision-aware on edits + Bengali/Banglish -> detailed photographic English)
+        val isLocalOnly = context == null || AyraPreferences.isLocalOnlyAiModeEnabled(context)
+        val expandedPair = if (!isLocalOnly && context != null) {
+            AiStudioImageFallbackHelper.expandVisualPromptSmart(
+                context = context,
+                externalAiProviders = externalAiProviders,
+                firebaseAiEngine = firebaseAiEngine,
+                prompt = prompt,
+                type = "IMAGE",
+                attachedImageBase64 = attachedImageBase64
+            )
+        } else {
+            extractSubject(prompt, "IMAGE") to prompt
+        }
+        val cleanSubject = expandedPair.first
+        val expandedPrompt = expandedPair.second
+
+        val allowExternal = context != null && !isLocalOnly && AyraPreferences.hasExternalAiConsent(context)
+        val customOpenGenUrl = context?.let { AyraPreferences.getOpenGenAiBaseUrl(it) }.orEmpty()
+        val canUseOpenGenAi = context != null && !isLocalOnly &&
+            OpenGenerativeAiClient.isConfigured(context) &&
+            (allowExternal || (customOpenGenUrl.isNotBlank() && !customOpenGenUrl.startsWith("https://", ignoreCase = true)))
+
+        // 1a. Open-Generative-AI Studio (Anil-matcha/Open-Generative-AI / Muapi GPT Image 2 + Flux Dev + Img2Img)
+        var openGenFailureReason: String? = null
+        if (canUseOpenGenAi && context != null) {
+            when (
+                val openGenRes = OpenGenerativeAiClient.generateOrEditImage(
+                    context = context,
+                    prompt = expandedPrompt,
+                    aspectRatio = aspectRatio,
+                    attachedImageBase64 = attachedImageBase64
+                )
+            ) {
+                is OpenGenAiResult.MediaSuccess -> {
+                    return AiResponse(
+                        text = buildImageReplyText(
+                            cleanSubject = cleanSubject,
+                            engineName = "Open-Generative-AI (${openGenRes.modelUsed})",
+                            isBengali = isBengali,
+                            isGfMode = isGfMode,
+                            isEditMode = isEditMode
+                        ),
+                        craftType = "IMAGE",
+                        craftPayload = Uri.fromFile(openGenRes.file).toString(),
+                        modelUsed = "Open-Generative-AI (${openGenRes.modelUsed}) 🎨"
+                    )
+                }
+                is OpenGenAiResult.Failure -> {
+                    openGenFailureReason = openGenRes.reason
+                }
+                OpenGenAiResult.NotConfigured -> Unit
+            }
+        }
+
+        // 2. Firebase AI Image (Blaze projects)
         var firebaseFailureReason: String? = null
-        if (context != null && FirebaseAiEngine.isAvailable(context)) {
-            when (val fbRes = firebaseAiEngine.generateOrEditImage(prompt, attachedImageBase64, aspectRatio)) {
+        if (!isLocalOnly && context != null && FirebaseAiEngine.isAvailable(context)) {
+            when (val fbRes = firebaseAiEngine.generateOrEditImage(expandedPrompt, attachedImageBase64, aspectRatio)) {
                 is FirebaseImageResult.Success -> {
                     val fileUri = Uri.fromFile(fbRes.file).toString()
-                    val cleanSubject = extractSubject(prompt, "IMAGE")
                     val captionNote = if (fbRes.caption.isNotBlank()) "\n\n${fbRes.caption}" else ""
                     val replyText = buildImageReplyText(
                         cleanSubject = cleanSubject,
@@ -347,7 +509,7 @@ internal class AiCraftGenerators(
             }
         }
 
-        // 2. ComfyUI local/LAN GPU studio if configured
+        // 3. ComfyUI local/LAN GPU studio if configured
         val comfyUrl = context?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
         if (context != null && comfyUrl.isNotBlank()) {
             val outDir = File(context.filesDir, "generated_images")
@@ -355,7 +517,7 @@ internal class AiCraftGenerators(
             val comfyRes = if (!attachedImageBase64.isNullOrBlank()) {
                 val refBytes = runCatching { Base64.decode(attachedImageBase64, Base64.DEFAULT) }.getOrNull()
                 if (refBytes != null && refBytes.isNotEmpty()) {
-                    comfyClient.generateImageToImage(comfyUrl, prompt, refBytes, outDir)
+                    comfyClient.generateImageToImage(comfyUrl, expandedPrompt, refBytes, outDir)
                 } else ComfyUiResult.Failure("Invalid reference image bytes")
             } else {
                 val (w, h) = when (aspectRatio) {
@@ -363,11 +525,10 @@ internal class AiCraftGenerators(
                     "9:16" -> 576 to 1024
                     else -> 768 to 768
                 }
-                comfyClient.generateImage(comfyUrl, prompt, outDir, width = w, height = h)
+                comfyClient.generateImage(comfyUrl, expandedPrompt, outDir, width = w, height = h)
             }
             if (comfyRes is ComfyUiResult.ImageSuccess) {
                 val fileUri = Uri.fromFile(comfyRes.file).toString()
-                val cleanSubject = extractSubject(prompt, "IMAGE")
                 return AiResponse(
                     text = buildImageReplyText(cleanSubject, "ComfyUI", isBengali, isGfMode, isEditMode),
                     craftType = "IMAGE",
@@ -377,7 +538,7 @@ internal class AiCraftGenerators(
             }
         }
 
-        if (context == null || AyraPreferences.isLocalOnlyAiModeEnabled(context)) {
+        if (isLocalOnly || context == null) {
             val statusLabel = AiStudioImageFallbackHelper.resolveStudioFailureLabel(context)
             val errText = if (isBengali) {
                 "⚠️ **ছবি তৈরি করা সম্ভব হয়নি**\n\nবর্তমানে Local-Only Privacy Mode চালু রয়েছে। ছবি তৈরির জন্য Tools & Keys থেকে External Cloud AI বা ComfyUI URL চালু করুন।"
@@ -387,20 +548,43 @@ internal class AiCraftGenerators(
             return AiResponse(text = errText, modelUsed = statusLabel)
         }
 
-        // Expand prompt smartly (Vision-aware on edits + Bengali/Banglish translation -> photographic English)
-        val (cleanSubject, expandedPrompt) = AiStudioImageFallbackHelper.expandVisualPromptSmart(
-            context = context,
-            externalAiProviders = externalAiProviders,
-            firebaseAiEngine = firebaseAiEngine,
-            prompt = prompt,
-            type = "IMAGE",
-            attachedImageBase64 = attachedImageBase64
-        )
-
-        val allowExternal = AyraPreferences.hasExternalAiConsent(context)
         val pollinationsKey = AyraPreferences.getPollinationsKey(context).trim()
 
-        // 3. Keyed Pollinations Flux (only when user explicitly entered a Pollinations key to prevent HTTP 401)
+        // 4. Direct BYOK Image Studio (Gemini API Studio / OpenAI gpt-image-1 / Hugging Face FLUX.1)
+        var directFailureReason: String? = null
+        if (allowExternal) {
+            when (
+                val directRes = DirectImageProvidersClient.generateBestDirectImage(
+                    context = context,
+                    prompt = expandedPrompt,
+                    aspectRatio = aspectRatio,
+                    attachedImageBase64 = attachedImageBase64
+                )
+            ) {
+                is DirectImageResult.Success -> {
+                    val captionNote = if (directRes.caption.isNotBlank()) "\n\n${directRes.caption}" else ""
+                    return AiResponse(
+                        text = buildImageReplyText(
+                            cleanSubject = cleanSubject,
+                            engineName = directRes.engineName,
+                            isBengali = isBengali,
+                            isGfMode = isGfMode,
+                            isEditMode = isEditMode,
+                            note = captionNote
+                        ),
+                        craftType = "IMAGE",
+                        craftPayload = Uri.fromFile(directRes.file).toString(),
+                        modelUsed = directRes.modelUsed
+                    )
+                }
+                is DirectImageResult.Failure -> {
+                    directFailureReason = directRes.reasons.joinToString("; ")
+                }
+                DirectImageResult.NoKeysConfigured -> Unit
+            }
+        }
+
+        // 4. Keyed Pollinations Flux (only when user explicitly entered a Pollinations key to prevent HTTP 401)
         if (allowExternal && AyraPreferences.isFreeAiPoolEnabled(context) && pollinationsKey.isNotBlank()) {
             val imageUrl = AiMediaPromptSynthesizer.buildImageUrl(
                 prompt = prompt,
@@ -425,16 +609,23 @@ internal class AiCraftGenerators(
             }
         }
 
-        // 4. Keyless Public Diffusion via AI Horde (zero user API keys required!)
+        // 5. Keyless Public Diffusion via AI Horde (zero user API keys required, supports img2img when image attached!)
         var hordeFailureReason: String? = null
         if (allowExternal) {
-            when (val hordeRes = AiHordeImageClient.generateImage(context, expandedPrompt, aspectRatio)) {
+            when (
+                val hordeRes = AiHordeImageClient.generateImage(
+                    context = context,
+                    prompt = expandedPrompt,
+                    aspectRatio = aspectRatio,
+                    attachedImageBase64 = attachedImageBase64
+                )
+            ) {
                 is AiHordeImageResult.Success -> {
                     return AiResponse(
                         text = buildImageReplyText(cleanSubject, "AI Horde (${hordeRes.workerModel})", isBengali, isGfMode, isEditMode),
                         craftType = "IMAGE",
                         craftPayload = Uri.fromFile(hordeRes.file).toString(),
-                        modelUsed = "AI Horde Diffusion Studio 🎨"
+                        modelUsed = if (isEditMode) "AI Horde Img2Img Studio 🎨" else "AI Horde Diffusion Studio 🎨"
                     )
                 }
                 is AiHordeImageResult.Failure -> {
@@ -443,7 +634,7 @@ internal class AiCraftGenerators(
             }
         }
 
-        // 5. Spark-tier Vector-to-PNG Studio using free Firebase Gemini 3.6 Flash / ProviderPool SVG rasterization
+        // 6. Spark-tier Vector-to-PNG Studio using free Firebase Gemini 3.6 Flash / ProviderPool SVG rasterization
         val svgPng = AiStudioImageFallbackHelper.generateSvgArtworkPng(
             context = context,
             externalAiProviders = externalAiProviders,
@@ -467,15 +658,23 @@ internal class AiCraftGenerators(
             )
         }
 
-        // 6. Honest diagnostic summary with accurate network label
+        // 7. Honest diagnostic summary with accurate network label
         val statusLabel = AiStudioImageFallbackHelper.resolveStudioFailureLabel(context)
         val details = buildString {
-            if (!hordeFailureReason.isNullOrBlank()) append("AI Horde: $hordeFailureReason")
+            if (!openGenFailureReason.isNullOrBlank()) append("Open-Generative-AI: $openGenFailureReason")
+            if (!directFailureReason.isNullOrBlank()) {
+                if (isNotEmpty()) append("\n")
+                append("Direct API: $directFailureReason")
+            }
+            if (!hordeFailureReason.isNullOrBlank()) {
+                if (isNotEmpty()) append("\n")
+                append("AI Horde: $hordeFailureReason")
+            }
             if (!firebaseFailureReason.isNullOrBlank()) {
                 if (isNotEmpty()) append("\n")
                 append("Gemini Image: $firebaseFailureReason")
             }
-            if (isEmpty()) append("Check internet connectivity or configure ComfyUI in Tools.")
+            if (isEmpty()) append("Check internet connectivity or configure Open-Generative-AI / OpenAI / Gemini / HF key or ComfyUI in Tools.")
         }
         val errText = if (isBengali) {
             "⚠️ **ছবি তৈরি করা সম্ভব হয়নি ($statusLabel)**\n\n$details"
@@ -527,7 +726,7 @@ internal class AiCraftGenerators(
                 Compose an original, soulful song about: "$prompt".
                 Language: ${if (isBengali) "Bengali (বাংলা)" else "English"}.
                 Output ONLY valid raw JSON (no markdown fences) with these exact string fields:
-                {"title":"...", "genre":"...", "tempo":"...", "key":"...", "chords":"...", "lyrics":"[Verse 1]\n...\n\n[Chorus]\n...\n\n[Verse 2]\n..."}
+                {"title":"...", "genre":"...", "tempo":"...", "key":"...", "mood":"...", "instruments":"...", "chords":"...", "lyrics":"[Verse 1]\n...\n\n[Chorus]\n...\n\n[Verse 2]\n..."}
             """.trimIndent()
 
             var raw = try {
@@ -581,17 +780,48 @@ internal class AiCraftGenerators(
             )
         }
 
+        // Optional real AI instrumental track generation via Open-Generative-AI (MMAudio v2)
+        var songModelUsed = "Sonic Melodic Stereo Studio 🎵"
+        if (context != null && !AyraPreferences.isLocalOnlyAiModeEnabled(context) && OpenGenerativeAiClient.isConfigured(context)) {
+            val allowExternal = AyraPreferences.hasExternalAiConsent(context)
+            val customUrl = AyraPreferences.getOpenGenAiBaseUrl(context)
+            if (allowExternal || (customUrl.isNotBlank() && !customUrl.startsWith("https://", ignoreCase = true))) {
+                val audioResult = withTimeoutOrNull(35_000L) {
+                    val parsed = runCatching { JSONObject(jsonPayload) }.getOrNull()
+                    val genre = parsed?.optString("genre", "").orEmpty()
+                    val mood = parsed?.optString("mood", "").orEmpty()
+                    val instruments = parsed?.optString("instruments", "warm electric piano, lush synth pads, bass, crisp drums").orEmpty()
+                    val tempo = parsed?.optString("tempo", "105 BPM").orEmpty()
+                    val audioPrompt = "Studio-quality musical instrumental track for $subject, $genre, $mood, $tempo, featuring $instruments"
+                    OpenGenerativeAiClient.generateAudio(
+                        context = context,
+                        prompt = audioPrompt,
+                        durationSec = 15
+                    )
+                }
+                if (audioResult is OpenGenAiResult.MediaSuccess) {
+                    jsonPayload = runCatching {
+                        JSONObject(jsonPayload).apply {
+                            put("localAudioPath", audioResult.file.absolutePath)
+                            put("audioModelUsed", audioResult.modelUsed)
+                        }.toString()
+                    }.getOrDefault(jsonPayload)
+                    songModelUsed = "Open-Generative-AI MMAudio × Sonic Studio 🎵"
+                }
+            }
+        }
+
         val text = if (isBengali) {
             if (isGfMode) {
-                "🎵 সোনা, তোমার অনুরোধ অনুযায়ী গানের লিরিক্স ও সুরের কাঠামো তৈরি করেছি:\n**$subject** ❤️"
+                "🎵 সোনা, তোমার অনুরোধ অনুযায়ী গানের লিরিক্স ও স্টুডিও অডিও প্রস্তুত:\n**$subject** ❤️"
             } else {
-                "🎵 আপনার অনুরোধে গানের লিরিক্স ও কর্ড তৈরি সম্পন্ন হয়েছে:\n**$subject**"
+                "🎵 আপনার অনুরোধে গানের লিরিক্স, কর্ড ও মিউজিক ট্র্যাক তৈরি সম্পন্ন হয়েছে:\n**$subject**"
             }
         } else {
             if (isGfMode) {
-                "🎵 Sweetheart, here is the song composition for:\n**$subject** ❤️"
+                "🎵 Sweetheart, here is your custom song track & lyrics for:\n**$subject** ❤️"
             } else {
-                "🎵 AI Song Composition generated:\n**$subject**"
+                "🎵 AI Song Composition & Studio Track generated:\n**$subject**"
             }
         }
 
@@ -623,7 +853,7 @@ internal class AiCraftGenerators(
             text = text,
             craftType = "SONG",
             craftPayload = jsonPayload,
-            modelUsed = "Sonic Melodic Studio 🎵"
+            modelUsed = songModelUsed
         )
     }
 

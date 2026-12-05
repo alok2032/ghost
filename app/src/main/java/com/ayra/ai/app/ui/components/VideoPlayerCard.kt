@@ -274,6 +274,7 @@ fun VideoPlayerCard(
     }
 
     val hasHyperframesPlayer = hyperframesHtml.isNotBlank()
+    var videoPlaybackFailed by remember(playableVideoUri) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
     var currentSeconds by remember { mutableIntStateOf(0) }
     var activeKeyframeIndex by remember(allPlayableFrames) { mutableIntStateOf(0) }
@@ -444,7 +445,7 @@ fun VideoPlayerCard(
                     .border(1.dp, Color(0x3300FFFF), RoundedCornerShape(14.dp))
                     .clickable { isPlaying = !isPlaying }
             ) {
-                if (playableVideoUri != null) {
+                if (playableVideoUri != null && !videoPlaybackFailed) {
                     AndroidView(
                         factory = { ctx ->
                             VideoView(ctx).apply {
@@ -454,6 +455,11 @@ fun VideoPlayerCard(
                                     val sec = (mp.duration / 1000).coerceAtLeast(1)
                                     durationTotalSeconds = sec
                                     if (isPlaying) start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    videoPlaybackFailed = true
+                                    isPlaying = hasHyperframesPlayer || activeFrameUrl.isNotBlank()
+                                    true
                                 }
                             }
                         },

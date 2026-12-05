@@ -24,9 +24,9 @@ object AiMediaPromptSynthesizer {
 
     private val httpClient: OkHttpClient by lazy {
         ExternalAiProviders.sharedFastWebClient.newBuilder()
-            .connectTimeout(3, TimeUnit.SECONDS)
-            .readTimeout(4, TimeUnit.SECONDS)
-            .callTimeout(2800, TimeUnit.MILLISECONDS)
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(4500, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -74,7 +74,24 @@ object AiMediaPromptSynthesizer {
         "ঘোড়া" to "powerful wild black stallion galloping on beach",
         "বৃষ্টি" to "romantic rainy city street with neon reflections",
         "বাচ্চা" to "happy adorable baby with sparkling eyes",
-        "মা" to "loving affectionate mother holding child portrait"
+        "মা" to "loving affectionate mother holding child portrait",
+        "মসজিদ" to "grand illuminated islamic mosque architecture at twilight",
+        "মন্দির" to "ornate ancient stone temple with warm lantern glow",
+        "গ্রাম" to "serene lush green Bengali countryside village at golden hour",
+        "নৌকা" to "traditional wooden boat gliding over calm misty river",
+        "রাত" to "starry midnight sky with glowing city lights",
+        "আকাশ" to "dramatic vibrant sky with volumetric twilight clouds",
+        "মেঘ" to "soft golden-lit dramatic cumulus clouds at sunset",
+        "বই" to "vintage leather-bound open book with warm cozy desk lamp",
+        "কফি" to "steaming artisan latte coffee cup on rustic wooden cafe table",
+        "বাংলাদেশ" to "vibrant scenic landscape of Bengal with emerald rivers and sunlit fields",
+        "ঢাকা" to "bustling vibrant Dhaka cityscape at golden sunset",
+        "চশমা" to "stylish modern eyeglasses reflecting neon studio lights",
+        "বাইক" to "sleek futuristic superbike motorcycle on neon wet asphalt",
+        "প্লেন" to "commercial jetliner soaring above glowing sunset clouds",
+        "জঙ্গল" to "sunbeams piercing through dense emerald tropical rainforest",
+        "প্রাসাদ" to "majestic glowing fairytale palace with marble arches",
+        "জলপ্রপাত" to "powerful crystal turquoise waterfall cascading over mossy cliffs"
     )
 
     /**

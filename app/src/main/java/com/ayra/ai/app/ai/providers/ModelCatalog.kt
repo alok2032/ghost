@@ -76,6 +76,8 @@ object ModelCatalog {
     const val OPENAI_DEFAULT_MODEL = "gpt-6.2-sol"
     const val OPENAI_REASONING_MODEL = "gpt-6.2-astra"
     const val OPENAI_MINI_MODEL = "gpt-6-luna"
+    const val OPENAI_IMAGE_MODEL = "gpt-image-1"
+    const val OPENAI_DALLE3_MODEL = "dall-e-3"
     const val OPENAI_WHISPER_MODEL = "whisper-1"
 
     const val ANTHROPIC_SONNET_MODEL = "claude-sonnet-5-5"
@@ -114,6 +116,7 @@ object ModelCatalog {
     const val SAMBANOVA_WHISPER_MODEL = "Whisper-Large-v3"
 
     const val HF_QWEN_MODEL = "Qwen/Qwen2.5-72B-Instruct"
+    const val HF_FLUX_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell"
     const val GITHUB_RETIRED_MODEL = "github-models-retired"
 
     const val OLLAMA_LLAMA_MODEL = "llama3.3"
@@ -124,6 +127,14 @@ object ModelCatalog {
     const val POLLINATIONS_CODER_MODEL = "qwen-coder"
     const val POLLINATIONS_DEEPSEEK_MODEL = "deepseek"
     const val COMFYUI_WORKFLOW_MODEL = "comfyui-flux-wan"
+
+    // Anil-matcha/Open-Generative-AI (Muapi & compatible inference endpoints)
+    const val MUAPI_IMAGE_MODEL = "gpt-image-2-text-to-image"
+    const val MUAPI_IMAGE_EDIT_MODEL = "gpt-image-2-image-to-image"
+    const val MUAPI_FLUX_DEV_MODEL = "flux-dev-text-to-image"
+    const val MUAPI_VIDEO_T2V_MODEL = "wan2.1-text-to-video"
+    const val MUAPI_VIDEO_I2V_MODEL = "wan2.1-image-to-video"
+    const val MUAPI_AUDIO_MODEL = "mmaudio-v2-text-to-audio"
 
     private data class HealthBlock(
         val httpStatus: Int,
@@ -289,6 +300,17 @@ object ModelCatalog {
             verificationStatus = ModelVerificationStatus.CONFIGURED
         ),
         ModelCatalogEntry(
+            id = HF_FLUX_IMAGE_MODEL,
+            provider = AiProviderType.HUGGINGFACE,
+            displayName = "FLUX.1 Schnell (Hugging Face)",
+            capabilities = setOf(ModelCapability.IMAGE_GEN),
+            contextTokens = 4_096,
+            costTier = ModelCostTier.FREE_TIER,
+            verificationStatus = ModelVerificationStatus.CONFIGURED,
+            isDefaultCandidate = false,
+            notes = "Hugging Face Serverless Inference image generator"
+        ),
+        ModelCatalogEntry(
             id = ExternalAiProviders.GITHUB_RETIRED_MODEL,
             provider = AiProviderType.GITHUB_MODELS,
             displayName = "GitHub Models (Azure Inference Retired)",
@@ -330,6 +352,28 @@ object ModelCatalog {
             costTier = ModelCostTier.HIGH,
             verificationStatus = ModelVerificationStatus.CONFIGURED,
             fallbackModelId = ExternalAiProviders.OPENAI_DEFAULT_MODEL
+        ),
+        ModelCatalogEntry(
+            id = OPENAI_IMAGE_MODEL,
+            provider = AiProviderType.OPENAI,
+            displayName = "OpenAI GPT Image 1",
+            capabilities = setOf(ModelCapability.IMAGE_GEN, ModelCapability.VISION),
+            contextTokens = 32_000,
+            costTier = ModelCostTier.HIGH,
+            verificationStatus = ModelVerificationStatus.CONFIGURED,
+            isDefaultCandidate = false,
+            fallbackModelId = OPENAI_DALLE3_MODEL,
+            notes = "OpenAI native image generation and editing model"
+        ),
+        ModelCatalogEntry(
+            id = OPENAI_DALLE3_MODEL,
+            provider = AiProviderType.OPENAI,
+            displayName = "OpenAI DALL-E 3",
+            capabilities = setOf(ModelCapability.IMAGE_GEN),
+            contextTokens = 4_000,
+            costTier = ModelCostTier.HIGH,
+            verificationStatus = ModelVerificationStatus.CONFIGURED,
+            isDefaultCandidate = false
         ),
         ModelCatalogEntry(
             id = ExternalAiProviders.ANTHROPIC_SONNET_MODEL,

@@ -330,6 +330,69 @@ internal fun SpecializedEndpointsGroup(
             (System.currentTimeMillis() - start).coerceAtLeast(1L)
         }
     )
+
+    SpecializedIntegrationKeyCard(
+        context = context,
+        title = "Open-Generative-AI / Muapi Key",
+        description = "Powers GPT Image 2, Flux Dev, Img2Img Edit, Wan 2.1 MP4 Video & MMAudio v2 via Anil-matcha/Open-Generative-AI.",
+        portalLabel = "Muapi Developer Portal",
+        portalUrl = "https://muapi.ai",
+        icon = Icons.Default.AutoAwesome,
+        initialKey = AyraPreferences.getOpenGenAiKey(context),
+        placeholder = "muapi_...",
+        testTagPrefix = "open_gen_ai_key",
+        editsLocked = editsLocked,
+        onSave = { key ->
+            AyraPreferences.setOpenGenAiKey(context, key)
+            onChanged()
+        },
+        onClear = {
+            AyraPreferences.setOpenGenAiKey(context, "")
+            onChanged()
+        },
+        onTest = { key ->
+            com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.testConnection(
+                context = context,
+                apiKeyOrUrl = key,
+                isServerUrl = false
+            )
+        }
+    )
+
+    SpecializedIntegrationKeyCard(
+        context = context,
+        title = "Open-Generative-AI Server URL (Optional)",
+        description = "Optional self-hosted Anil-matcha/Open-Generative-AI API endpoint overriding default api.muapi.ai/api/v1.",
+        portalLabel = "Self-Hosted Studio",
+        portalUrl = "https://github.com/Anil-matcha/Open-Generative-AI",
+        icon = Icons.Default.Cloud,
+        initialKey = AyraPreferences.getOpenGenAiBaseUrl(context),
+        placeholder = "https://your-opengen-server.example/api/v1",
+        testTagPrefix = "open_gen_ai_url",
+        editsLocked = editsLocked,
+        onSave = { endpoint ->
+            val clean = endpoint.trim().trimEnd('/')
+            if (clean.isNotEmpty()) {
+                val urlCheck = com.ayra.ai.app.security.NetworkSecurityHelper.validateLocalAiEndpointUrlAsync(context, clean)
+                if (!urlCheck.allowed) {
+                    throw IllegalArgumentException(urlCheck.reason ?: "Blocked unsafe Open-Generative-AI URL.")
+                }
+            }
+            AyraPreferences.setOpenGenAiBaseUrl(context, clean)
+            onChanged()
+        },
+        onClear = {
+            AyraPreferences.setOpenGenAiBaseUrl(context, "")
+            onChanged()
+        },
+        onTest = { endpoint ->
+            com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.testConnection(
+                context = context,
+                apiKeyOrUrl = endpoint,
+                isServerUrl = true
+            )
+        }
+    )
 }
 
 @Composable

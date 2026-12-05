@@ -197,7 +197,7 @@ internal object ProviderRoutingSupport {
             append(base)
             append("\n\n[RUNTIME TEMPORAL ANCHOR]: Current Local Date is ")
             append(java.time.LocalDate.now().toString())
-            append(". For recent events, versions, prices, sports, or news, rely strictly on the provided live search/wiki context or verified grounding tools; never present outdated historical facts as current.")
+            append(". For recent events, breaking news, versions, prices, sports, or current officeholders, strictly prioritize verified facts, dates, and headlines from [LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT] or grounding tools over pretraining memory. Never reply with outdated knowledge-cutoff disclaimers when live context is provided, and cite publication dates/sources cleanly.")
             if (!request.specialistDirective.isNullOrBlank()) {
                 append("\n\n")
                 append(request.specialistDirective.take(4000))
@@ -212,7 +212,11 @@ internal object ProviderRoutingSupport {
             }
             if (wikiContext.isNotBlank()) {
                 append("\n\n[LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT]:\n")
-                append(wikiContext.take(2800))
+                append(wikiContext.take(3600))
+            }
+            if (!request.ragContext.isNullOrBlank()) {
+                append("\n\n[KNOWLEDGE BASE / VECTOR MEMORY CONTEXT]:\n")
+                append(request.ragContext.take(12_000))
             }
             if (!request.documentText.isNullOrBlank()) {
                 append("\n\n[ATTACHED DOCUMENT CONTEXT (${request.documentText.length} chars)]:\n")

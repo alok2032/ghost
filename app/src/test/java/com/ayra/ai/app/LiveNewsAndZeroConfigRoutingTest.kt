@@ -415,4 +415,132 @@ class LiveNewsAndZeroConfigRoutingTest {
             composeRule.onAllNodesWithText("***", substring = true).fetchSemanticsNodes().isEmpty()
         )
     }
+
+    @Test
+    fun banglishNewsQueryStripsFillerAndFallsBackToTopHeadlinesRss() {
+        val extracted = AutonomousKnowledgeEngine.extractNewsSearchQuery(
+            prompt = "ajke poschimbongo ar bharat er khobor ki?",
+            isBengali = false
+        )
+        assertTrue("Expected West Bengal in query, got: $extracted", extracted.contains("West Bengal"))
+        assertTrue("Expected India in query, got: $extracted", extracted.contains("India"))
+        assertFalse("Conversational filler 'ajke' must be stripped", extracted.lowercase().contains("ajke"))
+        assertFalse("Conversational filler 'khobor' must be stripped", extracted.lowercase().contains("khobor"))
+
+        val emptySearchRss = """<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Empty Search</title></channel></rss>"""
+        val topHeadlinesRss = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0">
+              <channel>
+                <title>India Top Headlines</title>
+                <item>
+                  <title>India Semiconductor Mission Expands Fabrication Hubs in 2026</title>
+                  <link>https://example.org/news/india-semiconductor-2026</link>
+                  <pubDate>Fri, 04 Dec 2026 07:30:00 GMT</pubDate>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        var hitTopHeadlines = false
+        var seenLocaleQuery = ""
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.startsWith("/gn/rss/search") ->
+                        MockResponse().setResponseCode(200).setBody(emptySearchRss)
+                    path.startsWith("/gn/rss?") -> {
+                        hitTopHeadlines = true
+                        seenLocaleQuery = path
+                        MockResponse().setResponseCode(200).setBody(topHeadlinesRss)
+                    }
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val (gnText, gnCits) = AutonomousKnowledgeEngine.fetchGoogleNewsRss(
+            query = "ajke bharat er taza khobor ki?",
+            isBengali = false,
+            httpClient = OkHttpClient(),
+            baseUrlOverride = server.url("/gn/").toString()
+        )
+        assertTrue("Empty search RSS must fall back to /gn/rss top headlines", hitTopHeadlines)
+        assertTrue("India Banglish prompt should select IN:en locale, got $seenLocaleQuery", seenLocaleQuery.contains("gl=IN"))
+        assertTrue(gnText.contains("India Semiconductor Mission Expands Fabrication Hubs in 2026"))
+        assertEquals(1, gnCits.size)
+        assertEquals("https://example.org/news/india-semiconductor-2026", gnCits.first().url)
+    }
+
+    @Test
+    fun bestAnswerSelectorPenalizesCutoffRefusalOverGroundedDraft() {
+        val channelA = com.ayra.ai.app.ai.providers.AiModelChannel(
+            id = "test_cutoff",
+            provider = AiProviderType.GROQ,
+            modelId = com.ayra.ai.app.ai.providers.ModelCatalog.GROQ_QWEN_MODEL,
+            displayName = "Model A",
+            specialties = setOf("general", "research")
+        ) { "" }
+        val channelB = com.ayra.ai.app.ai.providers.AiModelChannel(
+            id = "test_grounded",
+            provider = AiProviderType.GEMINI,
+            modelId = com.ayra.ai.app.ai.providers.ModelCatalog.GEMINI_FLASH_MODEL,
+            displayName = "Model B",
+            specialties = setOf("research")
+        ) { "" }
+
+        val verboseStaleCutoff = """
+            As of my knowledge cutoff in March 2024, I am unable to access real-time news or recent headlines.
+            I cannot browse the internet to verify events from 2026, so please check a trusted news website for updates.
+            Hopefully this general explanation helps you understand how technology announcements work.
+        """.trimIndent()
+        val conciseGroundedDraft = """
+            **Latest AI News (Dec 2026):**
+            - Open-weight multimodal models expanded on-device inference speed ([Source](https://example.org/ai-news)).
+        """.trimIndent()
+        val wikiContext = "### [LIVE NEWS]\n• **AI Breakthrough Dec 2026** — https://example.org/ai-news"
+
+        val best = com.ayra.ai.app.ai.providers.BestAnswerSelector.selectBestDraft(
+            prompt = "latest AI news today",
+            domain = com.ayra.ai.app.ai.agents.AgentDomain.RESEARCH_AGENT,
+            drafts = listOf(channelA to verboseStaleCutoff, channelB to conciseGroundedDraft),
+            wikiContext = wikiContext
+        )
+
+        assertEquals("test_grounded", best.channel.id)
+        assertTrue("Winner should earn grounded credit: ${best.rationale}", best.rationale.contains("current-year-grounded"))
+        val scoredRefusal = com.ayra.ai.app.ai.providers.BestAnswerSelector.scoreCandidateDraft(
+            prompt = "latest AI news today",
+            domain = com.ayra.ai.app.ai.agents.AgentDomain.RESEARCH_AGENT,
+            candidateText = verboseStaleCutoff,
+            channel = channelA,
+            wikiContext = wikiContext
+        )
+        assertTrue("Stale cutoff answer must be penalized: ${scoredRefusal.rationale}", scoredRefusal.rationale.contains("stale-cutoff-disclaimer"))
+    }
+
+    @Test
+    fun ragContextDoesNotSuppressLiveWikiGroundingFlag() = runBlocking {
+        val req = ChatRequest(
+            prompt = "latest global AI news today",
+            ragContext = "Previous chat note about Room FTS",
+            documentText = null
+        )
+        assertNull(
+            "Request with ragContext / time-sensitive query must not hit static cache",
+            ProviderPoolQueryClassifier.computeCacheKey(context, req)
+        )
+
+        val sysPrompt = com.ayra.ai.app.ai.providers.ProviderRoutingSupport.resolveSystemPrompt(
+            context = context,
+            request = req,
+            domain = com.ayra.ai.app.ai.agents.AgentDomain.GENERAL_ASSISTANT,
+            wikiContext = "• Breaking Dec 2026 Tech Briefing (https://example.org/news)"
+        )
+        assertTrue(sysPrompt.contains("[RUNTIME TEMPORAL ANCHOR]"))
+        assertTrue(sysPrompt.contains("[LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT]"))
+        assertTrue(sysPrompt.contains("[KNOWLEDGE BASE / VECTOR MEMORY CONTEXT]"))
+        assertFalse("Background ragContext should not masquerade as user-attached document", sysPrompt.contains("[ATTACHED DOCUMENT CONTEXT"))
+    }
 }

@@ -5,22 +5,26 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.File
 import java.io.FileOutputStream
+import java.io.StringReader
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * Pure-Kotlin Android Canvas Vector-to-PNG Rasterizer.
- * Renders real AI-authored `<svg>` illustrations (gradients, cubic/quadratic paths, polygons, circles,
- * ellipses, rectangles, lines) directly onto an offscreen hardware-independent [Bitmap] and saves
- * verified PNG artwork without any external libraries or fake placeholder images.
+ * Renders real AI-authored `<svg>` illustrations (gradients, nested `<g transform="...">` groups,
+ * cubic/quadratic paths, polygons, polylines, circles, ellipses, rectangles, lines) directly onto
+ * an offscreen hardware-independent [Bitmap] and saves verified PNG artwork without any external libraries.
  */
 object AyraVectorRasterizer {
 
@@ -35,6 +39,12 @@ object AyraVectorRasterizer {
         val r: Float,
         val colors: IntArray,
         val stops: FloatArray
+    )
+
+    private data class SvgNodeFrame(
+        val tagName: String,
+        val mergedAttrs: Map<String, String>,
+        val savedCanvas: Boolean
     )
 
     fun extractSvgMarkup(rawText: String): String? {
@@ -82,106 +92,7 @@ object AyraVectorRasterizer {
         canvas.scale(width.toFloat() / vbW, height.toFloat() / vbH)
         canvas.translate(-vbX, -vbY)
 
-        var drawnElements = 0
-        val tagRegex = Regex("<(rect|circle|ellipse|line|polygon|polyline|path|text)\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1>)", RegexOption.IGNORE_CASE)
-        for (match in tagRegex.findAll(cleanSvg)) {
-            val tag = match.groupValues[1].lowercase(Locale.ROOT)
-            val attrs = parseAttributes(match.groupValues[2])
-            val body = match.groupValues.getOrNull(3).orEmpty()
-
-            val fillPaint = buildPaint(attrs, gradients, isStroke = false)
-            val strokePaint = buildPaint(attrs, gradients, isStroke = true)
-
-            when (tag) {
-                "rect" -> {
-                    val x = parseNum(attrs["x"], 0f)
-                    val y = parseNum(attrs["y"], 0f)
-                    val w = parseNum(attrs["width"], 0f)
-                    val h = parseNum(attrs["height"], 0f)
-                    val rx = parseNum(attrs["rx"] ?: attrs["ry"], 0f)
-                    if (w > 0f && h > 0f) {
-                        val rect = RectF(x, y, x + w, y + h)
-                        fillPaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
-                        strokePaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
-                        drawnElements++
-                    }
-                }
-                "circle" -> {
-                    val cx = parseNum(attrs["cx"], 0f)
-                    val cy = parseNum(attrs["cy"], 0f)
-                    val r = parseNum(attrs["r"], 0f)
-                    if (r > 0f) {
-                        fillPaint?.let { canvas.drawCircle(cx, cy, r, it) }
-                        strokePaint?.let { canvas.drawCircle(cx, cy, r, it) }
-                        drawnElements++
-                    }
-                }
-                "ellipse" -> {
-                    val cx = parseNum(attrs["cx"], 0f)
-                    val cy = parseNum(attrs["cy"], 0f)
-                    val rx = parseNum(attrs["rx"], 0f)
-                    val ry = parseNum(attrs["ry"], 0f)
-                    if (rx > 0f && ry > 0f) {
-                        val rect = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
-                        fillPaint?.let { canvas.drawOval(rect, it) }
-                        strokePaint?.let { canvas.drawOval(rect, it) }
-                        drawnElements++
-                    }
-                }
-                "line" -> {
-                    val x1 = parseNum(attrs["x1"], 0f)
-                    val y1 = parseNum(attrs["y1"], 0f)
-                    val x2 = parseNum(attrs["x2"], 0f)
-                    val y2 = parseNum(attrs["y2"], 0f)
-                    (strokePaint ?: fillPaint)?.let { p ->
-                        p.style = Paint.Style.STROKE
-                        if (p.strokeWidth <= 0f) p.strokeWidth = 3f
-                        canvas.drawLine(x1, y1, x2, y2, p)
-                        drawnElements++
-                    }
-                }
-                "polygon", "polyline" -> {
-                    val pts = (attrs["points"] ?: "").trim().split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
-                    if (pts.size >= 4) {
-                        val p = Path()
-                        p.moveTo(pts[0], pts[1])
-                        var idx = 2
-                        while (idx + 1 < pts.size) {
-                            p.lineTo(pts[idx], pts[idx + 1])
-                            idx += 2
-                        }
-                        if (tag == "polygon") p.close()
-                        if (tag == "polygon") fillPaint?.let { canvas.drawPath(p, it) }
-                        strokePaint?.let { canvas.drawPath(p, it) }
-                        drawnElements++
-                    }
-                }
-                "path" -> {
-                    val d = attrs["d"].orEmpty()
-                    val path = parseSvgPath(d)
-                    if (!path.isEmpty) {
-                        fillPaint?.let { canvas.drawPath(path, it) }
-                        strokePaint?.let { canvas.drawPath(path, it) }
-                        drawnElements++
-                    }
-                }
-                "text" -> {
-                    val cleanText = body.replace(Regex("<[^>]+>"), "").trim()
-                    if (cleanText.isNotBlank()) {
-                        val x = parseNum(attrs["x"], vbW * 0.5f)
-                        val y = parseNum(attrs["y"], vbH * 0.9f)
-                        val fontSize = parseNum(attrs["font-size"], 26f)
-                        val p = (fillPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }).apply {
-                            textSize = fontSize
-                            if (attrs["text-anchor"].equals("middle", ignoreCase = true)) {
-                                textAlign = Paint.Align.CENTER
-                            }
-                        }
-                        canvas.drawText(cleanText, x, y, p)
-                    }
-                }
-            }
-        }
+        val drawnElements = renderSvgWithXmlParser(cleanSvg, canvas, gradients, vbW, vbH)
         canvas.restore()
 
         if (drawnElements < 3) {
@@ -202,6 +113,291 @@ object AyraVectorRasterizer {
             outFile.delete()
             null
         }
+    }
+
+    private fun renderSvgWithXmlParser(
+        cleanSvg: String,
+        canvas: Canvas,
+        gradients: Map<String, GradientDef>,
+        vbW: Float,
+        vbH: Float
+    ): Int {
+        var drawnElements = 0
+        val stack = ArrayDeque<SvgNodeFrame>()
+        var insideDefsDepth = 0
+
+        val parsedCleanly = runCatching {
+            val factory = XmlPullParserFactory.newInstance().apply {
+                isNamespaceAware = false
+                runCatching { setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
+            }
+            val parser = factory.newPullParser()
+            parser.setInput(StringReader(cleanSvg))
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT) {
+                when (eventType) {
+                    XmlPullParser.START_TAG -> {
+                        val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                        if (tag == "defs" || insideDefsDepth > 0) {
+                            insideDefsDepth++
+                        } else {
+                            val ownAttrs = linkedMapOf<String, String>()
+                            for (i in 0 until parser.attributeCount) {
+                                val attrName = parser.getAttributeName(i).lowercase(Locale.ROOT)
+                                val attrVal = parser.getAttributeValue(i).orEmpty()
+                                ownAttrs[attrName] = attrVal
+                            }
+                            val parentAttrs = stack.lastOrNull()?.mergedAttrs.orEmpty()
+                            val mergedAttrs = mergeInheritableAttrs(parentAttrs, ownAttrs)
+                            val transformAttr = ownAttrs["transform"]
+                            val didPushMatrix = !transformAttr.isNullOrBlank()
+                            if (didPushMatrix) {
+                                canvas.save()
+                                applySvgTransform(canvas, transformAttr!!)
+                            }
+                            stack.addLast(SvgNodeFrame(tagName = tag, mergedAttrs = mergedAttrs, savedCanvas = didPushMatrix))
+
+                            if (tag == "text") {
+                                val textBody = runCatching { parser.nextText() }.getOrDefault("").trim()
+                                if (textBody.isNotBlank()) {
+                                    drawTextElement(canvas, mergedAttrs, gradients, vbW, vbH, textBody)
+                                }
+                                // nextText() advances parser to matching END_TAG; pop frame immediately
+                                val popped = stack.removeLastOrNull()
+                                if (popped?.savedCanvas == true) canvas.restore()
+                            } else {
+                                if (drawSvgShape(tag, mergedAttrs, canvas, gradients)) {
+                                    drawnElements++
+                                }
+                            }
+                        }
+                    }
+                    XmlPullParser.END_TAG -> {
+                        if (insideDefsDepth > 0) {
+                            insideDefsDepth--
+                        } else {
+                            val popped = stack.removeLastOrNull()
+                            if (popped?.savedCanvas == true) {
+                                canvas.restore()
+                            }
+                        }
+                    }
+                }
+                eventType = parser.next()
+            }
+        }
+
+        while (stack.isNotEmpty()) {
+            val popped = stack.removeLast()
+            if (popped.savedCanvas) canvas.restore()
+        }
+
+        // Safe fallback to regex attribute extraction if LLM returned slightly malformed XML
+        if (parsedCleanly.isFailure && drawnElements < 3) {
+            val tagRegex = Regex("<(rect|circle|ellipse|line|polygon|polyline|path|text)\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1>)", RegexOption.IGNORE_CASE)
+            for (match in tagRegex.findAll(cleanSvg)) {
+                val tag = match.groupValues[1].lowercase(Locale.ROOT)
+                val attrs = parseAttributes(match.groupValues[2])
+                val body = match.groupValues.getOrNull(3).orEmpty()
+                val transformAttr = attrs["transform"]
+                if (!transformAttr.isNullOrBlank()) {
+                    canvas.save()
+                    applySvgTransform(canvas, transformAttr)
+                }
+                if (tag == "text") {
+                    val cleanText = body.replace(Regex("<[^>]+>"), "").trim()
+                    if (cleanText.isNotBlank()) {
+                        drawTextElement(canvas, attrs, gradients, vbW, vbH, cleanText)
+                    }
+                } else if (drawSvgShape(tag, attrs, canvas, gradients)) {
+                    drawnElements++
+                }
+                if (!transformAttr.isNullOrBlank()) {
+                    canvas.restore()
+                }
+            }
+        }
+        return drawnElements
+    }
+
+    private fun mergeInheritableAttrs(
+        parent: Map<String, String>,
+        own: Map<String, String>
+    ): Map<String, String> {
+        val merged = linkedMapOf<String, String>()
+        val inheritableKeys = listOf(
+            "fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap"
+        )
+        for (k in inheritableKeys) {
+            parent[k]?.let { merged[k] = it }
+        }
+        val parentStyle = parent["style"]
+        val ownStyle = own["style"]
+        if (!parentStyle.isNullOrBlank() && !ownStyle.isNullOrBlank()) {
+            merged["style"] = "$parentStyle;$ownStyle"
+        } else if (!parentStyle.isNullOrBlank()) {
+            merged["style"] = parentStyle
+        }
+        own.forEach { (k, v) ->
+            if (k != "transform" && k != "style") {
+                merged[k] = v
+            }
+        }
+        if (!ownStyle.isNullOrBlank() && merged["style"] == null) {
+            merged["style"] = ownStyle
+        }
+        val parentOpacity = parseNum(parent["opacity"] ?: extractStyleProp(parentStyle, "opacity"), 1f).coerceIn(0f, 1f)
+        val ownOpacity = parseNum(own["opacity"] ?: extractStyleProp(ownStyle, "opacity"), 1f).coerceIn(0f, 1f)
+        val combinedOpacity = (parentOpacity * ownOpacity).coerceIn(0f, 1f)
+        if (combinedOpacity < 1f) {
+            merged["opacity"] = combinedOpacity.toString()
+        }
+        return merged
+    }
+
+    private fun applySvgTransform(canvas: Canvas, transformSpec: String) {
+        val cmdRegex = Regex("(translate|scale|rotate|matrix)\\s*\\(([^)]*)\\)", RegexOption.IGNORE_CASE)
+        for (match in cmdRegex.findAll(transformSpec)) {
+            val op = match.groupValues[1].lowercase(Locale.ROOT)
+            val nums = match.groupValues[2].trim().split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
+            when (op) {
+                "translate" -> if (nums.isNotEmpty()) {
+                    canvas.translate(nums[0], nums.getOrElse(1) { 0f })
+                }
+                "scale" -> if (nums.isNotEmpty()) {
+                    val sx = nums[0]
+                    val sy = nums.getOrElse(1) { sx }
+                    canvas.scale(sx, sy)
+                }
+                "rotate" -> if (nums.isNotEmpty()) {
+                    val deg = nums[0]
+                    val px = nums.getOrElse(1) { 0f }
+                    val py = nums.getOrElse(2) { 0f }
+                    canvas.rotate(deg, px, py)
+                }
+                "matrix" -> if (nums.size >= 6) {
+                    val m = Matrix()
+                    m.setValues(
+                        floatArrayOf(
+                            nums[0], nums[2], nums[4],
+                            nums[1], nums[3], nums[5],
+                            0f, 0f, 1f
+                        )
+                    )
+                    canvas.concat(m)
+                }
+            }
+        }
+    }
+
+    private fun drawSvgShape(
+        tag: String,
+        attrs: Map<String, String>,
+        canvas: Canvas,
+        gradients: Map<String, GradientDef>
+    ): Boolean {
+        val fillPaint = buildPaint(attrs, gradients, isStroke = false)
+        val strokePaint = buildPaint(attrs, gradients, isStroke = true)
+        when (tag) {
+            "rect" -> {
+                val x = parseNum(attrs["x"], 0f)
+                val y = parseNum(attrs["y"], 0f)
+                val w = parseNum(attrs["width"], 0f)
+                val h = parseNum(attrs["height"], 0f)
+                val rx = parseNum(attrs["rx"] ?: attrs["ry"], 0f)
+                if (w > 0f && h > 0f) {
+                    val rect = RectF(x, y, x + w, y + h)
+                    fillPaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
+                    strokePaint?.let { canvas.drawRoundRect(rect, rx, rx, it) }
+                    return true
+                }
+            }
+            "circle" -> {
+                val cx = parseNum(attrs["cx"], 0f)
+                val cy = parseNum(attrs["cy"], 0f)
+                val r = parseNum(attrs["r"], 0f)
+                if (r > 0f) {
+                    fillPaint?.let { canvas.drawCircle(cx, cy, r, it) }
+                    strokePaint?.let { canvas.drawCircle(cx, cy, r, it) }
+                    return true
+                }
+            }
+            "ellipse" -> {
+                val cx = parseNum(attrs["cx"], 0f)
+                val cy = parseNum(attrs["cy"], 0f)
+                val rx = parseNum(attrs["rx"], 0f)
+                val ry = parseNum(attrs["ry"], 0f)
+                if (rx > 0f && ry > 0f) {
+                    val rect = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
+                    fillPaint?.let { canvas.drawOval(rect, it) }
+                    strokePaint?.let { canvas.drawOval(rect, it) }
+                    return true
+                }
+            }
+            "line" -> {
+                val x1 = parseNum(attrs["x1"], 0f)
+                val y1 = parseNum(attrs["y1"], 0f)
+                val x2 = parseNum(attrs["x2"], 0f)
+                val y2 = parseNum(attrs["y2"], 0f)
+                (strokePaint ?: fillPaint)?.let { p ->
+                    p.style = Paint.Style.STROKE
+                    if (p.strokeWidth <= 0f) p.strokeWidth = 3f
+                    canvas.drawLine(x1, y1, x2, y2, p)
+                    return true
+                }
+            }
+            "polygon", "polyline" -> {
+                val pts = (attrs["points"] ?: "").trim().split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
+                if (pts.size >= 4) {
+                    val p = Path()
+                    p.moveTo(pts[0], pts[1])
+                    var idx = 2
+                    while (idx + 1 < pts.size) {
+                        p.lineTo(pts[idx], pts[idx + 1])
+                        idx += 2
+                    }
+                    if (tag == "polygon") p.close()
+                    val explicitFill = attrs["fill"] ?: extractStyleProp(attrs["style"], "fill")
+                    if (tag == "polygon" || (explicitFill != null && !explicitFill.equals("none", ignoreCase = true))) {
+                        fillPaint?.let { canvas.drawPath(p, it) }
+                    }
+                    strokePaint?.let { canvas.drawPath(p, it) }
+                    return true
+                }
+            }
+            "path" -> {
+                val d = attrs["d"].orEmpty()
+                val path = parseSvgPath(d)
+                if (!path.isEmpty) {
+                    fillPaint?.let { canvas.drawPath(path, it) }
+                    strokePaint?.let { canvas.drawPath(path, it) }
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun drawTextElement(
+        canvas: Canvas,
+        attrs: Map<String, String>,
+        gradients: Map<String, GradientDef>,
+        vbW: Float,
+        vbH: Float,
+        cleanText: String
+    ) {
+        val fillPaint = buildPaint(attrs, gradients, isStroke = false)
+        val x = parseNum(attrs["x"], vbW * 0.5f)
+        val y = parseNum(attrs["y"], vbH * 0.9f)
+        val fontSize = parseNum(attrs["font-size"], 26f)
+        val p = (fillPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }).apply {
+            textSize = fontSize
+            if (attrs["text-anchor"].equals("middle", ignoreCase = true)) {
+                textAlign = Paint.Align.CENTER
+            }
+        }
+        canvas.drawText(cleanText, x, y, p)
     }
 
     private fun parseGradients(svg: String, vbW: Float, vbH: Float): Map<String, GradientDef> {

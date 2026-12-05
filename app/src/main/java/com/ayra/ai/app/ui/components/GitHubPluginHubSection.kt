@@ -265,9 +265,9 @@ fun GitHubPluginHubSection(
                 scope.launch {
                     val added = AiStudioRepoPresets.ensureStudioConnectorsRegistered(context)
                     val msg = if (added.isNotEmpty()) {
-                        "✅ Connected ${added.size} Media Studio engine(s): Hyperframes • OpenMontage • Higgsfield"
+                        "✅ Connected ${added.size} Media Studio engine(s): Open-Generative-AI • Hyperframes • OpenMontage • Higgsfield"
                     } else {
-                        "✓ Hyperframes • OpenMontage • Higgsfield Studio Engines already active"
+                        "✓ Open-Generative-AI • Hyperframes • OpenMontage • Higgsfield Studio Engines already active"
                     }
                     statusMessage = msg
                     onQuickFeedback(msg)
@@ -282,7 +282,7 @@ fun GitHubPluginHubSection(
                 .testTag("connect_video_studio_repos_button")
         ) {
             Text(
-                text = "🎬 Connect Video/Photo Studios (Hyperframes • OpenMontage • Higgsfield)",
+                text = "🎬 Connect Video/Photo/Audio Studios (Open-Generative-AI • Hyperframes • Higgsfield)",
                 color = NeonCyan,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold

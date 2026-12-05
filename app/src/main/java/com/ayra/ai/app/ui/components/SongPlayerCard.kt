@@ -92,6 +92,11 @@ fun SongPlayerCard(
     val musicalKey = json.optString("key", "")
     val chords = json.optString("chords", "Am - F - C - G")
     val lyrics = json.optString("lyrics", "")
+    val localAudioPath = json.optString("localAudioPath", "")
+    val audioModelUsed = json.optString("audioModelUsed", "")
+    val confinedAudioFile = remember(localAudioPath) {
+        AyraAudioSynthesizer.sanitizeLocalAudioFile(context, localAudioPath)
+    }
     val parsedBpm = remember(tempo) {
         Regex("(\\d{2,3})").find(tempo)?.groupValues?.get(1)?.toIntOrNull() ?: 110
     }
@@ -137,7 +142,8 @@ fun SongPlayerCard(
                             isPlaying = false
                         } else {
                             isPlaying = true
-                            AyraAudioSynthesizer.playSynthSong(
+                            AyraAudioSynthesizer.playAudioOrSynth(
+                                localAudioPath = localAudioPath,
                                 chordsText = chords,
                                 bpm = parsedBpm,
                                 context = context
@@ -150,7 +156,7 @@ fun SongPlayerCard(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "Play/Pause Synthesized Preview",
+                        contentDescription = "Play/Pause Audio Track",
                         tint = Color.Black,
                         modifier = Modifier.size(24.dp)
                     )
@@ -170,7 +176,11 @@ fun SongPlayerCard(
                     color = TextSecondary
                 )
                 Text(
-                    text = "Synthesized Instrumental Preview + AI Lyrics",
+                    text = if (confinedAudioFile != null) {
+                        "Studio AI Audio Master (${audioModelUsed.ifBlank { "Open-Gen AI" }}) + Lyrics"
+                    } else {
+                        "Polyphonic Stereo Studio + AI Lyrics"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = NeonCyan,
                     fontSize = 10.sp
@@ -256,7 +266,7 @@ fun SongPlayerCard(
                     scope.launch {
                         val result = runCatching {
                             withContext(Dispatchers.IO) {
-                                AyraAudioSynthesizer.exportSynthToWav(
+                                confinedAudioFile ?: AyraAudioSynthesizer.exportSynthToWav(
                                     context = context,
                                     title = title,
                                     chordsText = chords,
@@ -265,20 +275,21 @@ fun SongPlayerCard(
                             }
                         }
                         isExportingWav = false
-                        result.onSuccess { wavFile ->
+                        result.onSuccess { audioFile ->
                             runCatching {
-                                val uri = FileProvider.getUriForFile(context, "com.ayra.ai.app.fileprovider", wavFile)
+                                val uri = FileProvider.getUriForFile(context, "com.ayra.ai.app.fileprovider", audioFile)
+                                val shareMime = if (audioFile.extension.equals("mp3", ignoreCase = true)) "audio/mpeg" else "audio/wav"
                                 val share = Intent(Intent.ACTION_SEND).apply {
-                                    type = "audio/wav"
+                                    type = shareMime
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(share, "Share WAV Track"))
+                                context.startActivity(Intent.createChooser(share, "Share Audio Track"))
                             }.onFailure {
-                                Toast.makeText(context, "Saved WAV: ${wavFile.name}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Saved audio: ${audioFile.name}", Toast.LENGTH_SHORT).show()
                             }
                         }.onFailure { err ->
-                            Toast.makeText(context, "WAV export failed: ${err.message}", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Audio export failed: ${err.message}", Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -286,12 +297,16 @@ fun SongPlayerCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.Download,
-                    contentDescription = "Save & Share WAV",
+                    contentDescription = "Save & Share Audio",
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isExportingWav) "Rendering..." else "Save & Share WAV",
+                    text = when {
+                        isExportingWav -> "Rendering..."
+                        confinedAudioFile != null -> "Save & Share Audio"
+                        else -> "Save & Share WAV"
+                    },
                     fontSize = 11.5.sp
                 )
             }

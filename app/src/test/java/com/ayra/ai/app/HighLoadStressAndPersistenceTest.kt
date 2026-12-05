@@ -398,4 +398,94 @@ class HighLoadStressAndPersistenceTest {
         composeRule.onNodeWithTag("workspace_filter_docs_pdf").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
     }
+
+    @Test
+    fun concurrentOpenGenAiStereoSynthAndLiveNewsRankingStressTest() = runBlocking {
+        val pngBytes = ByteArrayOutputStream().use { baos ->
+            val bmp = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.MAGENTA)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        }
+        val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                return when {
+                    path.endsWith("/" + com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_IMAGE_MODEL) ->
+                        MockResponse().setResponseCode(200).setBody(
+                            JSONObject()
+                                .put("status", "completed")
+                                .put("b64_json", b64)
+                                .toString()
+                        )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+
+        val http = OkHttpClient()
+        val baseUrl = server.url("/api/v1").toString()
+        val channelLive = com.ayra.ai.app.ai.providers.AiModelChannel(
+            id = "stress_live",
+            provider = AiProviderType.GEMINI,
+            modelId = com.ayra.ai.app.ai.providers.ModelCatalog.GEMINI_FLASH_MODEL,
+            displayName = "Gemini Stress",
+            specialties = setOf("research")
+        ) { "" }
+        val channelCutoff = com.ayra.ai.app.ai.providers.AiModelChannel(
+            id = "stress_cutoff",
+            provider = AiProviderType.GROQ,
+            modelId = com.ayra.ai.app.ai.providers.ModelCatalog.GROQ_QWEN_MODEL,
+            displayName = "Groq Stress",
+            specialties = setOf("research")
+        ) { "" }
+
+        val outcomes = (1..12).map { idx ->
+            async(Dispatchers.Default) {
+                val genRes = com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.generateOrEditImage(
+                    context = context,
+                    prompt = "cyberpunk skyline #$idx",
+                    aspectRatio = "16:9",
+                    apiKeyOverride = "stress-muapi-key",
+                    baseUrlOverride = baseUrl,
+                    httpClientOverride = http,
+                    urlValidator = { com.ayra.ai.app.security.UrlValidationResult(true) }
+                )
+                assertTrue(genRes is com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess)
+                (genRes as com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess).file.delete()
+
+                val wav = com.ayra.ai.app.audio.AyraAudioSynthesizer.exportSynthToWav(
+                    context = context,
+                    title = "StressTrack_$idx",
+                    chordsText = "Am - F - C - G",
+                    bpm = 115
+                )
+                assertTrue(wav.exists() && wav.length() > 100_000L)
+                wav.delete()
+
+                val newsQ = AutonomousKnowledgeEngine.extractNewsSearchQuery(
+                    "ajke kolkata ar bharat er khobor #$idx",
+                    isBengali = false
+                )
+                assertTrue(newsQ.contains("Kolkata") && newsQ.contains("India"))
+
+                val best = com.ayra.ai.app.ai.providers.BestAnswerSelector.selectBestDraft(
+                    prompt = "latest India tech news today",
+                    domain = com.ayra.ai.app.ai.agents.AgentDomain.RESEARCH_AGENT,
+                    drafts = listOf(
+                        channelCutoff to "As of my knowledge cutoff I cannot browse real-time updates.",
+                        channelLive to "Dec 2026 live update: India tech investments expanded."
+                    ),
+                    wikiContext = "2026 tech news"
+                )
+                best.channel.id == "stress_live"
+            }
+        }.awaitAll()
+
+        assertEquals(12, outcomes.size)
+        assertTrue("All 12 concurrent stress jobs must pass", outcomes.all { it })
+    }
 }

@@ -75,6 +75,22 @@ object AiStudioRepoPresets {
                 "FPV Drone Shot 🚁" to "/video aerial fpv drone orbit twilight alpine peaks 4k",
                 "Generate HD Photo 🖼️" to "/image royal bengal tiger misty emerald jungle anamorphic light"
             )
+        ),
+        StudioRepoSpec(
+            repoFullName = "Anil-matcha/Open-Generative-AI",
+            name = "Open-Generative-AI",
+            owner = "Anil-matcha",
+            primaryLanguage = "TypeScript / Next.js + Muapi",
+            pluginType = "STUDIO_ENGINE",
+            description = "Unified open-source AI studio for GPT Image 2, Flux Dev, Wan 2.1 Video, and MMAudio v2 via Muapi & compatible servers.",
+            capabilitiesSummary = "Anil-matcha/Open-Generative-AI (STUDIO_ENGINE) — Executes T2I/Img2Img photorealistic raster, real MP4 video, and AI soundtrack generation via OpenGenerativeAiClient.kt.",
+            skillPromptContext = "=== CONNECTED STUDIO ENGINE: Anil-matcha/Open-Generative-AI ===\nUnified generation API for Image, Image Editing, Video (Wan 2.1), and Audio (MMAudio v2) connected directly inside Ayra Media Studios.",
+            topics = listOf("open-generative-ai", "muapi", "flux", "wan-video", "mmaudio"),
+            commands = listOf(
+                "Open-Gen Photo Studio 🖼️" to "/image futuristic cyberpunk neon skyline glowing rain photorealistic 8k",
+                "Open-Gen Wan 2.1 Video 🎬" to "/video cinematic drone orbit over glowing golden mountains twilight 4k",
+                "Open-Gen AI Song + Audio 🎵" to "/song uplifting cinematic synthwave anthem atmospheric drums"
+            )
         )
     )
 

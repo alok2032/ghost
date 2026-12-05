@@ -193,12 +193,13 @@ object AutonomousKnowledgeEngine {
 
         val newsDeferred = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async ""
-            withTimeoutOrNull(4800L) {
+            withTimeoutOrNull(5200L) {
                 val gnJob = async {
                     runCatching { fetchGoogleNewsRss(cleanPrompt, isBengali, httpClient).first }.getOrDefault("")
                 }
+                val hnQuery = extractNewsSearchQuery(cleanPrompt, isBengali).ifBlank { topic }.ifBlank { "AI technology" }
                 val hnJob = async {
-                    runCatching { fetchHackerNewsAlgolia(topic.ifBlank { cleanPrompt }, httpClient).first }.getOrDefault("")
+                    runCatching { fetchHackerNewsAlgolia(hnQuery, httpClient).first }.getOrDefault("")
                 }
                 listOf(gnJob.await(), hnJob.await()).filter { it.isNotBlank() }.joinToString("\n\n")
             } ?: ""
@@ -389,12 +390,13 @@ object AutonomousKnowledgeEngine {
 
         val newsDef = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async Pair("", emptyList<WikiCitation>())
-            withTimeoutOrNull(4800L) {
+            withTimeoutOrNull(5200L) {
                 val gnJob = async {
                     runCatching { fetchGoogleNewsRss(cleanPrompt, isBengali, httpClient) }.getOrDefault(Pair("", emptyList()))
                 }
+                val hnQuery = extractNewsSearchQuery(cleanPrompt, isBengali).ifBlank { topic }.ifBlank { "AI technology" }
                 val hnJob = async {
-                    runCatching { fetchHackerNewsAlgolia(topic.ifBlank { cleanPrompt }, httpClient) }.getOrDefault(Pair("", emptyList()))
+                    runCatching { fetchHackerNewsAlgolia(hnQuery, httpClient) }.getOrDefault(Pair("", emptyList()))
                 }
                 val (gnText, gnCits) = gnJob.await()
                 val (hnText, hnCits) = hnJob.await()
@@ -494,10 +496,42 @@ object AutonomousKnowledgeEngine {
         val cues = listOf(
             "news", "headline", "breaking", "live", "today", "latest", "recent",
             "update", "release", "election", "score", "match", "price", "crypto", "stock",
-            "hacker news", "tech news", "world news", "khobor", "ajke", "samprotik",
-            "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক", "আজকের", "খেলা", "স্কোর", "আপডেট"
+            "hacker news", "tech news", "world news", "weather", "cricket", "football",
+            "bitcoin", "gold price", "khobor", "khabar", "ajke", "ajker", "aaj", "aajker",
+            "samprotik", "bortoman", "bortomane", "taza", "desh bidesher",
+            "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক", "আজকের", "আজকে", "আজ", "খেলা", "স্কোর", "আপডেট", "দাম"
         )
         return cues.any { lower.contains(it) }
+    }
+
+    internal fun extractNewsSearchQuery(prompt: String, isBengali: Boolean): String {
+        var cleaned = prompt.trim()
+            .replace(Regex("[?!।.,:;\"'()\\[\\]]"), " ")
+        val fillerRegex = Regex(
+            "(?i)\\b(please|tell|me|what|are|is|the|today|todays|today's|latest|breaking|news|headlines|headline|current|recent|live|updates|update|give|show|about|in|on|for|of|ajke|ajker|aaj|aajker|khobor|khabar|ki|bolo|bolun|janao|dao|ekhon|desh|bidesher|samprotik|taza|bortoman|bortomane|ei|muhurte|aajka|taaza|abhi)\\b"
+        )
+        val bnFillerRegex = Regex("(আজ|আজকে|আজকের|খবর|সংবাদ|সর্বশেষ|সাম্প্রতিক|দেশ|বিদেশের|দাও|বলো|বলুন|কি|কী|জানাও|বর্তমান|এখন)")
+        cleaned = fillerRegex.replace(cleaned, " ")
+        cleaned = bnFillerRegex.replace(cleaned, " ")
+        val mapped = cleaned.split(WHITESPACE_REGEX)
+            .map { it.trim() }
+            .filter { it.length > 1 }
+            .map { tok ->
+                when (tok.lowercase(Locale.ROOT)) {
+                    "bharat", "varot", "bharot" -> if (isBengali) "ভারত" else "India"
+                    "bangladesh" -> if (isBengali) "বাংলাদেশ" else "Bangladesh"
+                    "poschimbongo", "paschimbanga" -> if (isBengali) "পশ্চিমবঙ্গ" else "West Bengal"
+                    "kolkata" -> if (isBengali) "কলকাতা" else "Kolkata"
+                    "khela" -> if (isBengali) "খেলা ক্রিকেট" else "sports cricket"
+                    "rajniti" -> if (isBengali) "রাজনীতি" else "politics"
+                    "biggan", "projukti" -> if (isBengali) "বিজ্ঞান প্রযুক্তি" else "science technology"
+                    "bajar", "dam" -> "market price"
+                    else -> tok
+                }
+            }
+            .distinct()
+            .take(5)
+        return mapped.joinToString(" ").trim()
     }
 
     internal fun fetchLiveNewsAndCurrentEvents(
@@ -508,7 +542,8 @@ object AutonomousKnowledgeEngine {
         hnBaseUrlOverride: String? = null
     ): Pair<String, List<WikiCitation>> {
         val (gnText, gnCits) = fetchGoogleNewsRss(query, isBengali, httpClient, googleNewsBaseUrlOverride)
-        val (hnText, hnCits) = fetchHackerNewsAlgolia(query, httpClient, hnBaseUrlOverride)
+        val hnQuery = extractNewsSearchQuery(query, isBengali).ifBlank { extractTopicKeyword(query) }.ifBlank { "AI technology" }
+        val (hnText, hnCits) = fetchHackerNewsAlgolia(hnQuery, httpClient, hnBaseUrlOverride)
         val combinedText = listOf(gnText, hnText).filter { it.isNotBlank() }.joinToString("\n\n")
         return Pair(combinedText, gnCits + hnCits)
     }
@@ -520,14 +555,14 @@ object AutonomousKnowledgeEngine {
         baseUrlOverride: String? = null
     ): Pair<String, List<WikiCitation>> {
         return try {
-            val cleanQuery = query.trim().ifBlank { if (isBengali) "India Bangladesh World News" else "Top World News" }
-            val lower = cleanQuery.lowercase(Locale.ROOT)
+            val rawLower = query.lowercase(Locale.ROOT)
+            val searchQuery = extractNewsSearchQuery(query, isBengali)
+            val combinedLower = "$rawLower ${searchQuery.lowercase(Locale.ROOT)}"
             val isIndiaContext = listOf(
                 "india", "west bengal", "kolkata", "delhi", "mumbai", "chennai", "bengaluru",
                 "hyderabad", "mamata", "modi", "tmc", "bjp", "rbi", "rupee", "inr", "ipl", "bcci",
-                "পশ্চিমবঙ্গ", "কলকাতা", "ভারত"
-            ).any { lower.contains(it) }
-            val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+                "bharat", "varot", "poschimbongo", "পশ্চিমবঙ্গ", "কলকাতা", "ভারত"
+            ).any { combinedLower.contains(it) }
             val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                 ?: "https://news.google.com/"
             val localeParams = when {
@@ -536,87 +571,98 @@ object AutonomousKnowledgeEngine {
                 isIndiaContext -> "hl=en-IN&gl=IN&ceid=IN:en"
                 else -> "hl=en-US&gl=US&ceid=US:en"
             }
-            val url = "${base}rss/search?q=$encoded&$localeParams"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", USER_AGENT)
-                .header("Accept", "application/rss+xml, application/xml, text/xml")
-                .get()
-                .build()
 
-            executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
-                if (!resp.isSuccessful) return Pair("", emptyList())
-                val xmlBody = resp.readBounded().trim()
-                if (xmlBody.isBlank()) return Pair("", emptyList())
+            fun parseRssFromUrl(targetUrl: String): Pair<String, List<WikiCitation>> {
+                val req = Request.Builder()
+                    .url(targetUrl)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/rss+xml, application/xml, text/xml")
+                    .get()
+                    .build()
 
-                val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-                val parser = factory.newPullParser()
-                parser.setInput(StringReader(xmlBody))
+                return executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
+                    if (!resp.isSuccessful) return@use Pair("", emptyList())
+                    val xmlBody = resp.readBounded().trim()
+                    if (xmlBody.isBlank()) return@use Pair("", emptyList())
 
-                val sb = StringBuilder()
-                val citations = mutableListOf<WikiCitation>()
-                var inItem = false
-                var curTag = ""
-                var itemTitle = ""
-                var itemLink = ""
-                var itemDate = ""
-                var itemDesc = ""
-                var count = 0
+                    val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
+                    val parser = factory.newPullParser()
+                    parser.setInput(StringReader(xmlBody))
 
-                var eventType = parser.eventType
-                while (eventType != XmlPullParser.END_DOCUMENT && count < 5) {
-                    when (eventType) {
-                        XmlPullParser.START_TAG -> {
-                            curTag = parser.name.orEmpty().lowercase(Locale.ROOT)
-                            if (curTag == "item") {
-                                inItem = true
-                                itemTitle = ""
-                                itemLink = ""
-                                itemDate = ""
-                                itemDesc = ""
-                            }
-                        }
-                        XmlPullParser.TEXT -> if (inItem) {
-                            val txt = parser.text.orEmpty()
-                            when (curTag) {
-                                "title" -> itemTitle += txt
-                                "link" -> itemLink += txt
-                                "pubdate" -> itemDate += txt
-                                "description" -> itemDesc += txt
-                            }
-                        }
-                        XmlPullParser.END_TAG -> {
-                            val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
-                            if (tag == "item" && inItem) {
-                                inItem = false
-                                val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                                    decodeHtmlEntities(itemTitle)
-                                ).replace(WHITESPACE_REGEX, " ").trim()
-                                val safeLink = itemLink.trim()
-                                val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(itemDate)
-                                    .replace(WHITESPACE_REGEX, " ").trim()
-                                val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                                    decodeHtmlEntities(itemDesc).replace(Regex("<[^>]+>"), " ")
-                                ).replace(WHITESPACE_REGEX, " ").trim().take(180)
-                                if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
-                                    sb.append("• **").append(safeTitle).append("**")
-                                    if (safeDate.isNotBlank()) sb.append(" (").append(safeDate).append(")")
-                                    if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
-                                        sb.append(" — ").append(plainDesc)
-                                    }
-                                    sb.append("\n")
-                                    citations.add(WikiCitation(safeTitle.take(90), safeLink, "Google News Live"))
-                                    count++
+                    val sb = StringBuilder()
+                    val citations = mutableListOf<WikiCitation>()
+                    var inItem = false
+                    var curTag = ""
+                    var itemTitle = ""
+                    var itemLink = ""
+                    var itemDate = ""
+                    var itemDesc = ""
+                    var count = 0
+
+                    var eventType = parser.eventType
+                    while (eventType != XmlPullParser.END_DOCUMENT && count < 6) {
+                        when (eventType) {
+                            XmlPullParser.START_TAG -> {
+                                curTag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                                if (curTag == "item") {
+                                    inItem = true
+                                    itemTitle = ""
+                                    itemLink = ""
+                                    itemDate = ""
+                                    itemDesc = ""
                                 }
                             }
-                            curTag = ""
+                            XmlPullParser.TEXT -> if (inItem) {
+                                val txt = parser.text.orEmpty()
+                                when (curTag) {
+                                    "title" -> itemTitle += txt
+                                    "link" -> itemLink += txt
+                                    "pubdate" -> itemDate += txt
+                                    "description" -> itemDesc += txt
+                                }
+                            }
+                            XmlPullParser.END_TAG -> {
+                                val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                                if (tag == "item" && inItem) {
+                                    inItem = false
+                                    val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                                        decodeHtmlEntities(itemTitle)
+                                    ).replace(WHITESPACE_REGEX, " ").trim()
+                                    val safeLink = itemLink.trim()
+                                    val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(itemDate)
+                                        .replace(WHITESPACE_REGEX, " ").trim()
+                                    val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                                        decodeHtmlEntities(itemDesc).replace(Regex("<[^>]+>"), " ")
+                                    ).replace(WHITESPACE_REGEX, " ").trim().take(180)
+                                    if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
+                                        sb.append("• **").append(safeTitle).append("**")
+                                        if (safeDate.isNotBlank()) sb.append(" (").append(safeDate).append(")")
+                                        if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
+                                            sb.append(" — ").append(plainDesc)
+                                        }
+                                        sb.append("\n")
+                                        citations.add(WikiCitation(safeTitle.take(90), safeLink, "Google News Live"))
+                                        count++
+                                    }
+                                }
+                                curTag = ""
+                            }
                         }
+                        eventType = parser.next()
                     }
-                    eventType = parser.next()
+                    val text = sb.toString().trim()
+                    if (text.isBlank()) Pair("", emptyList()) else Pair("**Google News Headlines:**\n$text", citations)
                 }
-                val text = sb.toString().trim()
-                if (text.isBlank()) Pair("", emptyList()) else Pair("**Google News Headlines:**\n$text", citations)
             }
+
+            if (searchQuery.isNotBlank()) {
+                val encoded = URLEncoder.encode(searchQuery, "UTF-8")
+                val searchRes = parseRssFromUrl("${base}rss/search?q=$encoded&$localeParams")
+                if (searchRes.second.isNotEmpty()) return searchRes
+            }
+
+            // Fallback to Top Headlines feed when broad conversational news query yields empty search
+            parseRssFromUrl("${base}rss?$localeParams")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

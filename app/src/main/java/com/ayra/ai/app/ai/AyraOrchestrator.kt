@@ -544,13 +544,19 @@ class AyraOrchestrator(private val context: Context) {
                 } else null
 
                 // Retrieve persistent Room Knowledge Base RAG citations + Dark/Deep Web Vector DB grounding
-                val db = ChatDatabase.getDatabase(context)
-                val ragContext = runCatching {
-                    val (formatted, hits) = DocumentRagEngine(db.knowledgeDocumentDao(), context).buildCitedContext(trimmed, topK = 4)
-                    if (hits.isNotEmpty()) formatted else ""
-                }.getOrDefault("")
+                // Time-sensitive queries (live news, prices, current officeholders) skip offline RAG/vector
+                // caches so stale knowledge never overrides live 2026+ web search/RSS results.
                 val isTimeSensitive = com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(trimmed)
                 val isDarkOrNetQuery = GlobalWebKnowledgeGateway.isDarkWebOrNetworkSecurityQuery(trimmed)
+                val db = ChatDatabase.getDatabase(context)
+                val ragContext = if (isTimeSensitive && !isDarkOrNetQuery) {
+                    ""
+                } else {
+                    runCatching {
+                        val (formatted, hits) = DocumentRagEngine(db.knowledgeDocumentDao(), context).buildCitedContext(trimmed, topK = 4)
+                        if (hits.isNotEmpty()) formatted else ""
+                    }.getOrDefault("")
+                }
                 val vectorContext = if (isTimeSensitive && !isDarkOrNetQuery) {
                     ""
                 } else {
@@ -561,8 +567,7 @@ class AyraOrchestrator(private val context: Context) {
                         if (vecHits.isNotEmpty()) formattedVec else ""
                     }.getOrDefault("")
                 }
-                val combinedDocText = listOfNotNull(
-                    documentText?.takeIf { it.isNotBlank() },
+                val combinedRagContext = listOfNotNull(
                     ragContext.takeIf { it.isNotBlank() },
                     vectorContext.takeIf { it.isNotBlank() }
                 ).joinToString("\n\n").ifBlank { null }
@@ -574,7 +579,8 @@ class AyraOrchestrator(private val context: Context) {
                     mode = poolMode,
                     history = history,
                     imageBase64 = imageBase64,
-                    documentText = combinedDocText,
+                    documentText = documentText?.takeIf { it.isNotBlank() },
+                    ragContext = combinedRagContext,
                     preferredProvider = prefProvider,
                     preferredModelId = prefModel,
                     activePluginContext = activePluginCtx?.systemPromptInjection,

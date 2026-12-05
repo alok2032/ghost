@@ -42,6 +42,20 @@ object BestAnswerSelector {
         "model not found"
     )
 
+    private val staleCutoffMarkers = listOf(
+        "knowledge cutoff",
+        "as of my cutoff",
+        "as of april 2024",
+        "as of march 2024",
+        "as of october 2023",
+        "as of late 2023",
+        "unable to access real-time",
+        "do not have real-time access",
+        "don't have access to the internet",
+        "cannot browse the internet",
+        "no real-time information"
+    )
+
     private val banglishOrBengaliCodeStopwords = setOf(
         "this", "that", "with", "from", "have", "your", "will", "about", "what",
         "when", "where", "which", "there", "their", "they", "them", "these", "those",
@@ -212,6 +226,19 @@ object BestAnswerSelector {
                     score += 8f
                     reasons.add("grounded-citation")
                 }
+            }
+        }
+
+        val isTimeSensitivePrompt = wikiContext.isNotBlank() || ProviderPool.isTimeSensitiveQuery(prompt)
+        if (isTimeSensitivePrompt) {
+            if (staleCutoffMarkers.any { lower.contains(it) }) {
+                score -= 38f
+                reasons.add("stale-cutoff-disclaimer")
+            }
+            val currentYearStr = java.time.LocalDate.now().year.toString()
+            if (clean.contains(currentYearStr) || (wikiContext.isNotBlank() && clean.contains("2026"))) {
+                score += 9f
+                reasons.add("current-year-grounded")
             }
         }
 

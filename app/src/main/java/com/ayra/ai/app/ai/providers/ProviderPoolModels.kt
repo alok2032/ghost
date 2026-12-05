@@ -39,6 +39,7 @@ data class ChatRequest(
     val history: List<ChatMessage> = emptyList(),
     val imageBase64: String? = null,
     val documentText: String? = null,
+    val ragContext: String? = null,
     val systemPromptOverride: String? = null,
     val preferredProvider: AiProviderType? = null,
     val preferredModelId: String? = null,
@@ -71,12 +72,14 @@ internal object ProviderPoolQueryClassifier {
         "update", "release", "version", "weather", "at present", "present",
         "right now", "incumbent", "chief minister", "prime minister",
         "president", "governor", "minister", "chairman", "winner",
-        "standing", "ranking", "who won", "who is", "who are",
-        "ajke", "kal", "notun", "khobor", "ekhon", "samprotik", "taza",
-        "bortoman", "bortomane", "ei muhurte", "ke ache", "ke holo", "dam koto", "khela",
-        "abhi", "kaun hai", "aaj", "taaza",
+        "standing", "ranking", "who won", "who is", "who are", "champion",
+        "ipl score", "latest update", "weather today", "today news", "today's news",
+        "ajke", "ajker", "aaj", "aajker", "kal", "notun", "khobor", "khabar", "desh bidesher",
+        "ekhon", "samprotik", "taza", "taza khobor", "bortoman", "bortomane",
+        "ei muhurte", "ke ache", "ke holo", "dam koto", "khela",
+        "abhi", "kaun hai", "taaza",
         "2026", "2027",
-        "বর্তমান", "এখনকার", "আজ", "আজকে", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
+        "বর্তমান", "এখনকার", "আজ", "আজকে", "আজকের", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
         "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম",
         "মুখ্যমন্ত্রী", "প্রধানমন্ত্রী", "কে এখন", "নতুন"
     )
@@ -130,6 +133,7 @@ internal object ProviderPoolQueryClassifier {
         if (isTimeSensitiveQuery(prompt)) return null
         if (request.history.isNotEmpty()) return null
         if (request.imageBase64 != null || request.documentText != null) return null
+        if (!request.ragContext.isNullOrBlank()) return null
         if (!request.activePluginContext.isNullOrBlank()) return null
 
         val lang = context?.let { AyraPreferences.getPreferredLanguage(it) } ?: "Auto"

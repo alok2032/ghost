@@ -194,16 +194,16 @@ class ProviderPool @JvmOverloads constructor(
 
         val isBengali = request.prompt.any { it in '\u0980'..'\u09FF' }
         val hasTavilyKey = context != null && AyraPreferences.getTavilySearchKey(context).isNotBlank()
+        val isTimeSensitive = isTimeSensitiveQuery(request.prompt)
         val shouldGroundWiki = !isLocalOnlyMode &&
             !isStrictLocalRouting &&
             externalProviders.allowExternalWikiGrounding &&
             request.imageBase64 == null &&
-            request.documentText == null &&
+            (isTimeSensitive || request.documentText == null) &&
             !isTrivialGreeting(request.prompt) &&
-            (AyraAgentOrchestrator.needsLiveWikiGrounding(request.prompt, domain) ||
+            (isTimeSensitive ||
+                AyraAgentOrchestrator.needsLiveWikiGrounding(request.prompt, domain) ||
                 (request.prompt.trim().length >= 8 && AutonomousKnowledgeEngine.tryCalculateMath(request.prompt) == null))
-
-        val isTimeSensitive = isTimeSensitiveQuery(request.prompt)
         supervisorScope {
             val wikiDeferred: Deferred<String>? = if (shouldGroundWiki) {
                 async(Dispatchers.IO) {

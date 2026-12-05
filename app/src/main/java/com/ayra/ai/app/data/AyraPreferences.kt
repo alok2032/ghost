@@ -518,6 +518,27 @@ object AyraPreferences {
         SecureKeyStore.putSecret(context, SecureKeyStore.KEY_POLLINATIONS, key)
     }
 
+    fun getOpenGenAiKey(context: Context): String =
+        SecureKeyStore.getSecret(context, SecureKeyStore.KEY_OPEN_GEN_AI_MUAPI)
+
+    fun setOpenGenAiKey(context: Context, key: String) {
+        val clean = key.trim()
+        SecureKeyStore.putSecret(context, SecureKeyStore.KEY_OPEN_GEN_AI_MUAPI, clean)
+        if (clean.isNotBlank()) {
+            setExternalAiConsent(context, true)
+        }
+    }
+
+    fun getOpenGenAiBaseUrl(context: Context): String =
+        SecureKeyStore.getSecret(context, SecureKeyStore.KEY_OPEN_GEN_AI_BASE_URL)
+            .trim()
+            .trimEnd('/')
+
+    fun setOpenGenAiBaseUrl(context: Context, url: String) {
+        val clean = url.trim().trimEnd('/')
+        SecureKeyStore.putSecret(context, SecureKeyStore.KEY_OPEN_GEN_AI_BASE_URL, clean)
+    }
+
     fun hasAnyCustomKeyConfigured(context: Context): Boolean {
         return getCustomGeminiKey(context).isNotBlank() ||
             getNvidiaKey(context).isNotBlank() ||
@@ -539,7 +560,9 @@ object AyraPreferences {
             getTavilySearchKey(context).isNotBlank() ||
             getElevenLabsKey(context).isNotBlank() ||
             getCustomEndpointUrl(context).isNotBlank() ||
-            getPollinationsKey(context).isNotBlank()
+            getPollinationsKey(context).isNotBlank() ||
+            getOpenGenAiKey(context).isNotBlank() ||
+            getOpenGenAiBaseUrl(context).isNotBlank()
     }
 
     fun hasCustomKeyConfigured(context: Context): Boolean = hasAnyCustomKeyConfigured(context)

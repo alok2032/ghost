@@ -63,7 +63,8 @@ object AiHordeImageClient {
         pollIntervalMs: Long = 1_500L,
         baseUrlOverride: String? = null,
         httpClientOverride: OkHttpClient? = null,
-        urlValidator: (String) -> UrlValidationResult = { NetworkSecurityHelper.validatePublicHttpsUrl(it) }
+        urlValidator: (String) -> UrlValidationResult = { NetworkSecurityHelper.validatePublicHttpsUrl(it) },
+        attachedImageBase64: String? = null
     ): AiHordeImageResult = withContext(Dispatchers.IO) {
         val activeClient = httpClientOverride ?: client
         val baseUrl = (baseUrlOverride ?: DEFAULT_BASE_URL).trimEnd('/')
@@ -73,23 +74,47 @@ object AiHordeImageClient {
         val (width, height) = when (aspectRatio.trim()) {
             "16:9" -> 768 to 448
             "9:16" -> 448 to 768
-            else -> 512 to 512
+            else -> 640 to 640
+        }
+
+        val validSourceImageB64 = attachedImageBase64
+            ?.substringAfter("base64,", attachedImageBase64)
+            ?.trim()
+            ?.takeIf { b64 ->
+                b64.isNotBlank() && runCatching {
+                    val decoded = Base64.decode(b64, Base64.DEFAULT)
+                    decoded.isNotEmpty() && BitmapFactory.decodeByteArray(decoded, 0, decoded.size) != null
+                }.getOrDefault(false)
+            }
+
+        val styledPrompt = if (prompt.contains("###")) {
+            prompt.take(900)
+        } else {
+            val neg = "blurry, low quality, distorted, deformed, ugly, bad anatomy, watermark, signature, cropped"
+            "${prompt.take(780)} ### $neg"
         }
 
         val submitBody = JSONObject().apply {
-            put("prompt", prompt.take(900))
+            put("prompt", styledPrompt)
             put(
                 "params",
                 JSONObject().apply {
                     put("sampler_name", "k_euler_a")
-                    put("cfg_scale", 7.0)
-                    put("steps", 18)
+                    put("cfg_scale", 7.5)
+                    put("steps", 28)
                     put("width", width)
                     put("height", height)
                     put("n", 1)
                     put("karras", true)
+                    if (!validSourceImageB64.isNullOrBlank()) {
+                        put("denoising_strength", 0.62)
+                    }
                 }
             )
+            if (!validSourceImageB64.isNullOrBlank()) {
+                put("source_image", validSourceImageB64)
+                put("source_processing", "img2img")
+            }
             put("nsfw", false)
             put("censor_nsfw", true)
             put("trusted_workers", false)
@@ -150,6 +175,9 @@ object AiHordeImageClient {
                         val faulted = statusJson.optBoolean("faulted", false)
                         if (faulted) {
                             return@withContext AiHordeImageResult.Failure("AI Horde worker faulted while rendering image.")
+                        }
+                        if (!statusJson.optBoolean("is_possible", true)) {
+                            return@withContext AiHordeImageResult.Failure("AI Horde has no active workers matching this image request right now.")
                         }
                         val done = statusJson.optBoolean("done", false)
                         val generations: JSONArray? = statusJson.optJSONArray("generations")

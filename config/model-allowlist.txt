@@ -11,6 +11,8 @@ gemini-3.1-flash-live-preview
 gpt-6.2-sol
 gpt-6.2-astra
 gpt-6-luna
+gpt-image-1
+dall-e-3
 whisper-1
 claude-sonnet-5-5
 claude-opus-5-5
@@ -40,6 +42,7 @@ Meta-Llama-3.3-70B-Instruct
 Qwen3-32B
 Whisper-Large-v3
 Qwen/Qwen2.5-72B-Instruct
+black-forest-labs/FLUX.1-schnell
 llama3.3
 qwen2.5:14b
 openai
@@ -47,3 +50,9 @@ openai-large
 qwen-coder
 deepseek
 comfyui-flux-wan
+gpt-image-2-text-to-image
+gpt-image-2-image-to-image
+flux-dev-text-to-image
+wan2.1-text-to-video
+wan2.1-image-to-video
+mmaudio-v2-text-to-audio

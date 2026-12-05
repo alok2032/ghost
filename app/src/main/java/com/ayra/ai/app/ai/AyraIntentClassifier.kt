@@ -38,7 +38,7 @@ object AyraIntentClassifier {
 
     // Educational or inquiry questions that must NEVER be hijacked to media or tools
     private val QUESTION_PREFIX_REGEX = Pattern.compile(
-        "^\\s*(what\\s+is|what's|why\\s+is|why\\s+do|how\\s+do|how\\s+does|explain|tell\\s+me\\s+about|give\\s+me\\s+tips|give\\s+me\\s+advice|meaning\\s+of|difference\\s+between|history\\s+of|industry\\s+size)\\b",
+        "^\\s*(what\\s+is|what's|what\\s+does|what\\s+do|what\\s+are|why\\s+is|why\\s+do|how\\s+do|how\\s+does|explain|tell\\s+me\\s+about|give\\s+me\\s+tips|give\\s+me\\s+advice|meaning\\s+of|difference\\s+between|history\\s+of|industry\\s+size)\\b",
         Pattern.CASE_INSENSITIVE
     )
 
@@ -92,8 +92,14 @@ object AyraIntentClassifier {
         val lower = trimmed.lowercase()
         val isExplicitCreation = lower.contains("বানাও") || lower.contains("বানিয়ে দাও") ||
                 lower.contains("আঁকো") || lower.contains("আঁকুন") || lower.contains("এঁকে দাও") ||
-                lower.contains("draw an") || lower.contains("create a") || lower.contains("generate a") ||
-                lower.contains("make a") || lower.contains("banano") || lower.contains("render")
+                lower.contains("draw a ") || lower.contains("draw an ") ||
+                lower.contains("paint a ") || lower.contains("paint an ") ||
+                lower.contains("sketch a ") || lower.contains("sketch an ") ||
+                lower.contains("create a ") || lower.contains("generate a ") ||
+                lower.contains("make a ") || lower.contains("banano") ||
+                lower.contains("banai dao") || lower.contains("banie dao") ||
+                lower.contains("chobi dao") || lower.contains("pic dao") ||
+                lower.contains("photo dao") || lower.contains("render")
 
         val isExplanatoryBnHi = lower.contains("নিয়ম") || lower.contains("ব্যাখ্যা") ||
                 lower.contains("পদ্ধতি") || lower.contains("উপকারিতা") || lower.contains("পার্থক্য") ||
@@ -132,12 +138,26 @@ object AyraIntentClassifier {
         if (!isQuestionForm && hasExplicitBnDraw) {
             return AyraToolIntent.IMAGE
         }
-        val hasImgTerm = Regex("\\b(image|photo|picture|pic|pics|wallpaper|portrait|artwork|illustration)\\b").containsMatchIn(lower) ||
+        val isTechnicalVisual = lower.contains("tips") || lower.contains("diagram") || lower.contains("flowchart") ||
+                lower.contains("architecture") || lower.contains("uml") || lower.contains("schema") ||
+                lower.contains("chart") || lower.contains("graph") || lower.contains("wireframe") ||
+                lower.contains("3d") || lower.contains("video") || lower.contains("pdf") || lower.contains("song")
+        val hasDirectArtVerb = Regex("\\b(draw|paint|sketch)\\s+(an?\\s+|me\\s+an?\\s+)?[a-z]").containsMatchIn(lower)
+        if (!isQuestionForm && hasDirectArtVerb && !isTechnicalVisual) {
+            return AyraToolIntent.IMAGE
+        }
+        val hasImgTerm = Regex("\\b(image|photo|picture|pic|pics|wallpaper|portrait|artwork|illustration|chobi)\\b").containsMatchIn(lower) ||
                 lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো") || lower.contains("পিক")
+        val hasEditImgAction = lower.contains("edit") || lower.contains("restyle") || lower.contains("recreate") ||
+                lower.contains("remove background") || lower.contains("change background") ||
+                lower.contains("turn this") || lower.contains("এডিট")
         val hasImgAction = (lower.contains("draw") || lower.contains("paint") || lower.contains("sketch") ||
                 lower.contains("generate") || lower.contains("render") || lower.contains("create") ||
-                lower.contains("make") || lower.contains("বানাও") || lower.contains("তৈরি") ||
-                lower.contains("banano")) && !lower.contains("tips")
+                lower.contains("make") || lower.contains("বানাও") || lower.contains("বানিয়ে দাও") ||
+                lower.contains("তৈরি") || lower.contains("banano") || lower.contains("banai") ||
+                lower.contains("banie") || lower.contains("banao") || lower.contains("akho") ||
+                lower.contains("aanko") || lower.contains("dao") || hasEditImgAction) &&
+                !lower.contains("tips") && !lower.contains("diagram") && !lower.contains("flowchart")
         if (!isQuestionForm && hasImgTerm && hasImgAction) {
             return AyraToolIntent.IMAGE
         }

@@ -1,6 +1,6 @@
 # AYRA AI — Architecture & File Map (`com.ayra.ai.app`)
 
-Last verified: 20 Nov 2026 | See `docs/FACTS.md` for live generated source, test, and dependency counts.
+Last verified: See `docs/FACTS.md` for live generated source, test, and dependency counts.
 
 ---
 
@@ -43,8 +43,8 @@ Last verified: 20 Nov 2026 | See `docs/FACTS.md` for live generated source, test
 | `ai/omniroute/OmniRouteEngine.kt` | — | Multi-provider ensemble synthesis |
 | `ai/superpowers/AyraSuperpowersEngine.kt` | — | Workflow skill/superpower definitions & templates |
 | `ai/higgsfield/OpenHiggsfieldEngine.kt` | — | Video/camera cinematic prompt synthesis |
-| `ai/AiMediaPromptSynthesizer.kt` & `ai/Model3dMeshCatalog.kt` | 324 / 298 | Media prompts & 3D mesh metadata |
-| `ai/studios/ComfyUiClient.kt` | 590 | Image/workflow ComfyUI HTTP client with path traversal confinement |
+| `ai/AiMediaPromptSynthesizer.kt` & `ai/Model3dMeshCatalog.kt` | — | Bilingual EN/BN media prompts, verified media download, & 3D mesh metadata |
+| `ai/studios/` (`DirectImageProvidersClient.kt`, `AiHordeImageClient.kt`, `ComfyUiClient.kt`, `AyraVectorRasterizer.kt`, `AiStudioImageFallbackHelper.kt`, `HyperframesEngine.kt`, `OpenMontagePipelineEngine.kt`) | — | Multi-engine image gen/edit (Firebase AI Image, ComfyUI, BYOK Gemini/OpenAI/HuggingFace, keyed Pollinations, keyless AI Horde img2img, SVG Vector-to-PNG) & 60fps HTML5 video compositions |
 | `ai/AiAppAndCodeStudio.kt`, `ai/DataAnalysisEngine.kt`, `ai/WorkspaceContextBuilder.kt` | — | App generator, CSV/JSON analysis, workspace context builder |
 | `ai/code/ProjectWorkspaceManager.kt` | — | Multi-file generated project workspace manager |
 | `ai/plugins/GitHubPluginEngine.kt` & `GitHubPluginRegistry.kt` | 941 / — | GitHub repository skill/OpenAPI/MCP importer & registry |

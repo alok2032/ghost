@@ -18,6 +18,8 @@ import com.ayra.ai.app.ai.studios.AiHordeImageClient
 import com.ayra.ai.app.ai.studios.AiHordeImageResult
 import com.ayra.ai.app.ai.studios.AiStudioRepoPresets
 import com.ayra.ai.app.ai.studios.AyraVectorRasterizer
+import com.ayra.ai.app.ai.studios.DirectImageProvidersClient
+import com.ayra.ai.app.ai.studios.DirectImageResult
 import com.ayra.ai.app.ai.studios.HyperframesEngine
 import com.ayra.ai.app.ai.studios.OpenMontagePipelineEngine
 import com.ayra.ai.app.data.AyraPreferences
@@ -242,10 +244,11 @@ class MediaStudiosAndFallbacksTest {
 
     @Test
     fun studioPresetsRegisterCleanlyAndFrameUriSanitizerBlocksTraversal(): Unit = runBlocking {
-        assertEquals(3, AiStudioRepoPresets.connectedRepositories.size)
+        assertEquals(4, AiStudioRepoPresets.connectedRepositories.size)
         val installed = AiStudioRepoPresets.ensureStudioConnectorsRegistered(context)
-        assertEquals(3, installed.size)
+        assertEquals(4, installed.size)
         val all = GitHubPluginRegistry.getAllPlugins(context).map { it.repoFullName }
+        assertTrue(all.contains("Anil-matcha/Open-Generative-AI"))
         assertTrue(all.contains("heygen-com/hyperframes"))
         assertTrue(all.contains("OpenMontageInc/OpenMontage"))
         assertTrue(all.contains("higgsfield-ai/higgsfield"))
@@ -380,5 +383,370 @@ class MediaStudiosAndFallbacksTest {
         }.awaitAll()
 
         assertTrue("All 10 concurrent stress jobs must succeed", results.all { it })
+    }
+
+    @Test
+    fun directImageProvidersGeminiOpenAiAndHuggingFaceGenerateAndEdit(): Unit = runBlocking {
+        val pngBytes = ByteArrayOutputStream().use { baos ->
+            val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.BLUE)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        }
+        val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+
+        // 1. Direct Gemini image edit (checks 404 fallback + x-goog-api-key header + inlineData ref image)
+        val geminiServer = MockWebServer()
+        geminiServer.start()
+        try {
+            geminiServer.enqueue(MockResponse().setResponseCode(404).setBody("""{"error":{"message":"Model not found"}}"""))
+            geminiServer.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    JSONObject().put(
+                        "candidates",
+                        JSONArray().put(
+                            JSONObject().put(
+                                "content",
+                                JSONObject().put(
+                                    "parts",
+                                    JSONArray()
+                                        .put(JSONObject().put("text", "Edited neon studio portrait"))
+                                        .put(
+                                            JSONObject().put(
+                                                "inlineData",
+                                                JSONObject().put("mimeType", "image/png").put("data", b64)
+                                            )
+                                        )
+                                )
+                            )
+                        )
+                    ).toString()
+                )
+            )
+
+            val res = DirectImageProvidersClient.generateWithGeminiKey(
+                context = context,
+                apiKey = "gem-test-key",
+                prompt = "turn into cyber neon art",
+                aspectRatio = "16:9",
+                attachedImageBase64 = b64,
+                baseUrlOverride = geminiServer.url("/").toString(),
+                httpClientOverride = OkHttpClient(),
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected Gemini DirectImageResult.Success, got $res", res is DirectImageResult.Success)
+            val ok = res as DirectImageResult.Success
+            assertTrue(ok.file.exists())
+            assertEquals("Edited neon studio portrait", ok.caption)
+            ok.file.delete()
+
+            val req1 = geminiServer.takeRequest()
+            val req2 = geminiServer.takeRequest()
+            assertFalse("Must never leak API key in query string", req1.path!!.contains("key="))
+            assertEquals("gem-test-key", req1.getHeader("x-goog-api-key"))
+            assertTrue("Should send attached inlineData on edit", req2.body.readUtf8().contains("inlineData"))
+        } finally {
+            geminiServer.shutdown()
+        }
+
+        // 2. Direct OpenAI text-to-image + multipart image edit
+        val openAiServer = MockWebServer()
+        openAiServer.start()
+        try {
+            openAiServer.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    JSONObject().put("data", JSONArray().put(JSONObject().put("b64_json", b64))).toString()
+                )
+            )
+            val genRes = DirectImageProvidersClient.generateOrEditWithOpenAiKey(
+                context = context,
+                apiKey = "sk-test-openai",
+                prompt = "aurora skyline over crystal lake",
+                aspectRatio = "1:1",
+                baseUrlOverride = openAiServer.url("/").toString(),
+                httpClientOverride = OkHttpClient(),
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected OpenAI gen Success, got $genRes", genRes is DirectImageResult.Success)
+            (genRes as DirectImageResult.Success).file.delete()
+            val genReq = openAiServer.takeRequest()
+            assertEquals("/v1/images/generations", genReq.path)
+            assertEquals("Bearer sk-test-openai", genReq.getHeader("Authorization"))
+
+            openAiServer.enqueue(
+                MockResponse().setResponseCode(200).setBody(
+                    JSONObject().put("data", JSONArray().put(JSONObject().put("b64_json", b64))).toString()
+                )
+            )
+            val editRes = DirectImageProvidersClient.generateOrEditWithOpenAiKey(
+                context = context,
+                apiKey = "sk-test-openai",
+                prompt = "add golden sunset glow",
+                aspectRatio = "9:16",
+                attachedImageBase64 = b64,
+                baseUrlOverride = openAiServer.url("/").toString(),
+                httpClientOverride = OkHttpClient(),
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected OpenAI edit Success, got $editRes", editRes is DirectImageResult.Success)
+            (editRes as DirectImageResult.Success).file.delete()
+            val editReq = openAiServer.takeRequest()
+            assertEquals("/v1/images/edits", editReq.path)
+            assertTrue(editReq.getHeader("Content-Type")!!.contains("multipart/form-data"))
+        } finally {
+            openAiServer.shutdown()
+        }
+
+        // 3. Direct HuggingFace Inference binary PNG response
+        val hfServer = MockWebServer()
+        hfServer.start()
+        try {
+            hfServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "image/png")
+                    .setBody(okio.Buffer().write(pngBytes))
+            )
+            val hfRes = DirectImageProvidersClient.generateWithHuggingFaceKey(
+                context = context,
+                apiKey = "hf-test-token",
+                prompt = "mossy enchanted forest waterfall",
+                aspectRatio = "1:1",
+                baseUrlOverride = hfServer.url("/").toString(),
+                httpClientOverride = OkHttpClient(),
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected HF Success, got $hfRes", hfRes is DirectImageResult.Success)
+            val ok = hfRes as DirectImageResult.Success
+            assertTrue(ok.file.exists())
+            ok.file.delete()
+            val hfReq = hfServer.takeRequest()
+            assertEquals("Bearer hf-test-token", hfReq.getHeader("Authorization"))
+        } finally {
+            hfServer.shutdown()
+        }
+    }
+
+    @Test
+    fun aiHordeSupportsImg2ImgAndFailsFastWhenNotPossible(): Unit = runBlocking {
+        val pngBytes = ByteArrayOutputStream().use { baos ->
+            val bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.GREEN)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        }
+        val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(202).setBody("""{"id":"job-impossible"}"""))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("""{"done":false,"faulted":false,"is_possible":false}"""))
+
+            val res = AiHordeImageClient.generateImage(
+                context = context,
+                prompt = "futuristic castle",
+                aspectRatio = "1:1",
+                maxWaitMs = 15_000L,
+                pollIntervalMs = 10L,
+                baseUrlOverride = server.url("/api/v2").toString(),
+                httpClientOverride = OkHttpClient(),
+                urlValidator = { UrlValidationResult(true) },
+                attachedImageBase64 = b64
+            )
+            assertTrue("Expected Failure on is_possible=false, got $res", res is AiHordeImageResult.Failure)
+            assertEquals(2, server.requestCount)
+            val submitReq = server.takeRequest()
+            val submitJson = JSONObject(submitReq.body.readUtf8())
+            assertEquals("img2img", submitJson.optString("source_processing"))
+            assertEquals(b64, submitJson.optString("source_image"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun vectorRasterizerSupportsNestedGroupTransformsAndInheritedStyles() {
+        val groupedSvg = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+              <g transform="translate(50, 40) scale(1.1)" fill="#38bdf8" stroke="#f472b6" stroke-width="3" opacity="0.9">
+                <rect x="0" y="0" width="120" height="80" rx="12"/>
+                <g transform="rotate(15, 60, 40)">
+                  <circle cx="60" cy="40" r="28"/>
+                  <polyline points="20,90 60,120 100,90"/>
+                </g>
+              </g>
+            </svg>
+        """.trimIndent()
+
+        val png = AyraVectorRasterizer.rasterizeSvgToPng(context, groupedSvg, 300, 300)
+        assertNotNull("Expected nested <g> SVG rasterization to succeed", png)
+        val bmp = BitmapFactory.decodeFile(png!!.absolutePath)
+        assertNotNull(bmp)
+        assertEquals(300, bmp!!.width)
+        assertEquals(300, bmp.height)
+        bmp.recycle()
+        png.delete()
+    }
+
+    @Test
+    fun openGenerativeAiConnectorImageEditVideoAndAudioPipelines(): Unit = runBlocking {
+        val pngBytes = ByteArrayOutputStream().use { baos ->
+            val bmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(android.graphics.Color.GREEN)
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+            bmp.recycle()
+            baos.toByteArray()
+        }
+        val b64 = Base64.encodeToString(pngBytes, Base64.NO_WRAP)
+        val fakeMp4Bytes = ByteArray(1024) { idx -> if (idx in 4..7) "ftyp"[idx - 4].code.toByte() else (idx % 127).toByte() }
+        val fakeMp3Bytes = ByteArray(1024) { idx -> if (idx == 0) 'I'.code.toByte() else if (idx == 1) 'D'.code.toByte() else if (idx == 2) '3'.code.toByte() else (idx % 97).toByte() }
+
+        val server = MockWebServer()
+        server.start()
+        try {
+            val baseUrl = server.url("/api/v1").toString()
+            val recordedAuth = mutableListOf<Pair<String, String?>>()
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    val path = request.path.orEmpty()
+                    recordedAuth.add(path to request.getHeader("x-api-key"))
+                    return when {
+                        path.endsWith("/upload_file") ->
+                            MockResponse().setResponseCode(200).setBody("""{"url":"${baseUrl.removeSuffix("/api/v1")}/media/uploaded.png"}""")
+                        path.endsWith("/" + com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_IMAGE_MODEL) ->
+                            MockResponse().setResponseCode(200).setBody("""{"request_id":"req_t2i_1","status":"processing"}""")
+                        path.endsWith("/predictions/req_t2i_1/result") ->
+                            MockResponse().setResponseCode(200).setBody("""{"status":"completed","outputs":["${baseUrl.removeSuffix("/api/v1")}/media/out.png"]}""")
+                        path.endsWith("/media/out.png") ->
+                            MockResponse().setResponseCode(200).setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(pngBytes))
+                        path.endsWith("/" + com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_IMAGE_EDIT_MODEL) ->
+                            MockResponse().setResponseCode(200).setBody("""{"status":"completed","outputs":["${baseUrl.removeSuffix("/api/v1")}/media/edit.png"]}""")
+                        path.endsWith("/media/edit.png") ->
+                            MockResponse().setResponseCode(200).setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(pngBytes))
+                        path.endsWith("/" + com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_VIDEO_T2V_MODEL) ->
+                            MockResponse().setResponseCode(200).setBody("""{"status":"completed","outputs":["${baseUrl.removeSuffix("/api/v1")}/media/video.mp4"]}""")
+                        path.endsWith("/media/video.mp4") ->
+                            MockResponse().setResponseCode(200).setHeader("Content-Type", "video/mp4").setBody(okio.Buffer().write(fakeMp4Bytes))
+                        path.endsWith("/" + com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_AUDIO_MODEL) ->
+                            MockResponse().setResponseCode(200).setBody("""{"status":"completed","outputs":["${baseUrl.removeSuffix("/api/v1")}/media/track.mp3"]}""")
+                        path.endsWith("/media/track.mp3") ->
+                            MockResponse().setResponseCode(200).setHeader("Content-Type", "audio/mpeg").setBody(okio.Buffer().write(fakeMp3Bytes))
+                        else -> MockResponse().setResponseCode(404)
+                    }
+                }
+            }
+
+            val client = OkHttpClient()
+            val t2i = com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.generateOrEditImage(
+                context = context,
+                prompt = "golden lotus over misty lake",
+                aspectRatio = "1:1",
+                apiKeyOverride = "muapi-secret-test",
+                baseUrlOverride = baseUrl,
+                pollIntervalMs = 15L,
+                httpClientOverride = client,
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected T2I success, got $t2i", t2i is com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess)
+            val t2iOk = t2i as com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess
+            assertEquals(com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_IMAGE_MODEL, t2iOk.modelUsed)
+            assertTrue(t2iOk.file.exists())
+            t2iOk.file.delete()
+
+            val edit = com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.generateOrEditImage(
+                context = context,
+                prompt = "convert into studio watercolor",
+                attachedImageBase64 = b64,
+                apiKeyOverride = "muapi-secret-test",
+                baseUrlOverride = baseUrl,
+                pollIntervalMs = 15L,
+                httpClientOverride = client,
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected Img2Img success, got $edit", edit is com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess)
+            val editOk = edit as com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess
+            assertEquals(com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_IMAGE_EDIT_MODEL, editOk.modelUsed)
+            editOk.file.delete()
+
+            val vid = com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.generateVideo(
+                context = context,
+                prompt = "camera flying through neon clouds",
+                aspectRatio = "16:9",
+                apiKeyOverride = "muapi-secret-test",
+                baseUrlOverride = baseUrl,
+                pollIntervalMs = 15L,
+                httpClientOverride = client,
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected Video success, got $vid", vid is com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess)
+            val vidOk = vid as com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess
+            assertEquals(com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_VIDEO_T2V_MODEL, vidOk.modelUsed)
+            assertTrue(vidOk.file.exists() && vidOk.file.length() >= 1024L)
+            vidOk.file.delete()
+
+            val audio = com.ayra.ai.app.ai.studios.OpenGenerativeAiClient.generateAudio(
+                context = context,
+                prompt = "cinematic ambient synthwave ost",
+                durationSec = 10,
+                apiKeyOverride = "muapi-secret-test",
+                baseUrlOverride = baseUrl,
+                pollIntervalMs = 15L,
+                httpClientOverride = client,
+                urlValidator = { UrlValidationResult(true) }
+            )
+            assertTrue("Expected Audio success, got $audio", audio is com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess)
+            val audioOk = audio as com.ayra.ai.app.ai.studios.OpenGenAiResult.MediaSuccess
+            assertEquals(com.ayra.ai.app.ai.providers.ModelCatalog.MUAPI_AUDIO_MODEL, audioOk.modelUsed)
+            assertTrue(audioOk.file.exists() && audioOk.file.length() >= 1024L)
+            audioOk.file.delete()
+
+            val apiRequests = recordedAuth.filterNot { it.first.contains("/media/") }
+            assertTrue("Every API call must send x-api-key header", apiRequests.all { it.second == "muapi-secret-test" })
+            assertTrue("No API key may ever appear in query string", recordedAuth.none { it.first.contains("key=") })
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun stereoAudioSynthesizerExportsValid44100StereoWavHeader() {
+        val wavFile = com.ayra.ai.app.audio.AyraAudioSynthesizer.exportSynthToWav(
+            context = context,
+            title = "Monsoon Stereo Studio",
+            chordsText = "Am - F - C - G",
+            bpm = 112
+        )
+        try {
+            assertTrue("WAV file must exist", wavFile.exists())
+            assertTrue("Stereo WAV must be > 100 KB, was ${wavFile.length()}", wavFile.length() > 100_000L)
+            val bytes = wavFile.readBytes()
+            assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
+            assertEquals("WAVE", String(bytes, 8, 4, Charsets.US_ASCII))
+            assertEquals("fmt ", String(bytes, 12, 4, Charsets.US_ASCII))
+            fun leShort(offset: Int): Int =
+                (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+            fun leInt(offset: Int): Int =
+                (bytes[offset].toInt() and 0xFF) or
+                    ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+                    ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+                    ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+
+            assertEquals(1, leShort(20)) // PCM
+            assertEquals(2, leShort(22)) // Stereo channels
+            assertEquals(44100, leInt(24)) // Sample rate
+            assertEquals(16, leShort(34)) // Bits per sample
+            assertEquals("data", String(bytes, 36, 4, Charsets.US_ASCII))
+            val nonZeroPcm = (44 until minOf(bytes.size, 4096)).any { bytes[it].toInt() != 0 }
+            assertTrue("PCM audio stream must contain non-silent synthesized waveform", nonZeroPcm)
+
+            assertNotNull(com.ayra.ai.app.audio.AyraAudioSynthesizer.sanitizeLocalAudioFile(context, wavFile.absolutePath))
+            assertNull(com.ayra.ai.app.audio.AyraAudioSynthesizer.sanitizeLocalAudioFile(context, "${context.filesDir}/../shared_prefs/secret.xml"))
+            assertNull(com.ayra.ai.app.audio.AyraAudioSynthesizer.sanitizeLocalAudioFile(context, "/etc/passwd"))
+        } finally {
+            wavFile.delete()
+        }
     }
 }

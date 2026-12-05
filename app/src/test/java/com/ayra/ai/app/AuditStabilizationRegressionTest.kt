@@ -29,6 +29,7 @@ import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.ChatMessage
 import com.ayra.ai.app.data.ChatRepository
+import java.io.File
 import java.time.LocalDate
 import com.ayra.ai.app.security.SecureKeyStore
 import com.ayra.ai.app.ui.viewmodel.ChatViewModel
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -349,6 +351,86 @@ class AuditStabilizationRegressionTest {
             assertTrue(missingPromptTriggered)
             assertFalse(activeVm.isGenerating.value)
         } finally {
+            vm?.releaseForTests()
+            Dispatchers.resetMain()
+            db.close()
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun regenerateResponseAcceptsImageOnlyPromptAndReloadsAttachment() = runTest {
+        val mainDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(mainDispatcher)
+        val dbName = "audit_regen_img_${System.nanoTime()}.db"
+        val db = Room.databaseBuilder(context, ChatDatabase::class.java, dbName)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    val now = System.currentTimeMillis()
+                    db.execSQL(
+                        """
+                        INSERT OR IGNORE INTO `chat_sessions`
+                        (`id`, `title`, `personaMode`, `modelTier`, `isPinned`, `createdAt`, `updatedAt`, `messageCount`, `lastMessagePreview`)
+                        VALUES (1, 'Ayra Main Chat', 'AI_ASSISTANT', 'auto', 0, $now, $now, 0, '')
+                        """.trimIndent()
+                    )
+                }
+            })
+            .allowMainThreadQueries()
+            .build()
+        var vm: ChatViewModel? = null
+        val tempImg = File(context.filesDir, "regen_test_${System.currentTimeMillis()}.png").apply {
+            val bmp = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+            outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            bmp.recycle()
+        }
+        try {
+            AyraPreferences.setLocalOnlyAiModeEnabled(context, true)
+            val repo = ChatRepository(context, db.chatDao(), db.chatSessionDao())
+            val session = repo.ensureActiveSession()
+            repo.appendMessage(
+                session.id,
+                ChatMessage(
+                    role = "user",
+                    content = "",
+                    attachedImagePath = tempImg.absolutePath,
+                    timestamp = 100L
+                )
+            )
+            val assistantId = repo.appendMessage(
+                session.id,
+                ChatMessage(role = "assistant", content = "First caption", timestamp = 200L)
+            )
+            val activeVm = ChatViewModel(repo)
+            vm = activeVm
+            val collectJob = backgroundScope.launch { activeVm.messages.collect {} }
+            val msgDeadline = System.currentTimeMillis() + 5000L
+            while (activeVm.messages.value.size < 2 && System.currentTimeMillis() < msgDeadline) {
+                Thread.sleep(15)
+                advanceUntilIdle()
+            }
+            assertEquals(2, activeVm.messages.value.size)
+            val assistantMsg = activeVm.messages.value.first { it.id == assistantId }
+            var missingCalled = false
+            activeVm.regenerateResponse(
+                assistantMessage = assistantMsg,
+                orchestrator = AyraOrchestrator(context),
+                persona = "AI_ASSISTANT",
+                tier = "auto",
+                onMissingPrompt = { missingCalled = true },
+                context = context
+            )
+            val doneDeadline = System.currentTimeMillis() + 5000L
+            while ((activeVm.isGenerating.value || activeVm.messages.value.any { it.id == assistantId }) &&
+                System.currentTimeMillis() < doneDeadline
+            ) {
+                Thread.sleep(20)
+                advanceUntilIdle()
+            }
+            collectJob.cancel()
+            assertFalse("Image-only user prompt must not trigger onMissingPrompt", missingCalled)
+        } finally {
+            tempImg.delete()
             vm?.releaseForTests()
             Dispatchers.resetMain()
             db.close()

@@ -545,7 +545,8 @@ fun ChatScreen(
                                             assistantMessage = msg, orchestrator = orchestrator, persona = currentPersona,
                                             tier = selectedModelTier, cloudRepo = cloudRepo,
                                             onSpeakResponse = { ChatScreenMediaHelper.speakIfAutoEnabled(context, voiceManager, it, SentimentDetector.detectSentiment(it)) },
-                                            onMissingPrompt = { Toast.makeText(context, "No prompt found to regenerate", Toast.LENGTH_SHORT).show() }
+                                            onMissingPrompt = { Toast.makeText(context, "No prompt found to regenerate", Toast.LENGTH_SHORT).show() },
+                                            context = context
                                         )
                                     }
                                 } else null,

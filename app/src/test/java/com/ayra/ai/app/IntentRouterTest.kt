@@ -289,4 +289,18 @@ class IntentRouterTest {
         assertEquals(AyraToolIntent.TERMINAL, AyraIntentClassifier.classifyIntent("/terminal dns 8.8.8.8"))
         assertEquals(AyraToolIntent.DEEP_RESEARCH, AyraIntentClassifier.classifyIntent("/research quantum supremacy roadmap"))
     }
+
+    @Test
+    fun testNaturalDrawEditAndBanglishImageIntents() {
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("draw a neon cyberpunk motorcycle in rain"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("paint a watercolor ocean sunset landscape"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("sketch a cozy forest cabin at night"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("edit this photo to studio anime style"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("change background of this image to northern lights"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("chobi dao ekta sundor paharer"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("pic banai dao cyberpunk city"))
+        assertEquals(AyraToolIntent.IMAGE, AyraIntentClassifier.classifyIntent("chobi edit koro portrait"))
+        assertEquals(AyraToolIntent.CHAT, AyraIntentClassifier.classifyIntent("draw a flowchart diagram of OAuth flow"))
+        assertEquals(AyraToolIntent.CHAT, AyraIntentClassifier.classifyIntent("What does edit photo contrast mean?"))
+    }
 }
