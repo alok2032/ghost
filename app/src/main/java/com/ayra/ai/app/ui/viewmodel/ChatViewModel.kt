@@ -133,6 +133,9 @@ class ChatViewModel(
     private val _selectedDocumentText = MutableStateFlow<String?>(null)
     val selectedDocumentText: StateFlow<String?> = _selectedDocumentText.asStateFlow()
 
+    private val _selectedDocumentBase64Image = MutableStateFlow<String?>(null)
+    val selectedDocumentBase64Image: StateFlow<String?> = _selectedDocumentBase64Image.asStateFlow()
+
     private val _pendingAction = MutableStateFlow<ProposedAction?>(null)
     val pendingAction: StateFlow<ProposedAction?> = _pendingAction.asStateFlow()
 
@@ -236,11 +239,17 @@ class ChatViewModel(
         }
     }
 
-    fun deleteMessage(messageId: Long) {
+    fun deleteMessage(messageId: Long, cloudRepo: AyraCloudRepository? = null) {
         val repo = repository ?: return
         val sessionId = _activeSessionId.value
+        val targetMsg = messages.value.firstOrNull { it.id == messageId }
         viewModelScope.launch(Dispatchers.IO) {
             repo.deleteMessage(sessionId, messageId)
+            if (targetMsg != null && cloudRepo != null) {
+                runCatching {
+                    cloudRepo.deleteMessageFromCloud(targetMsg.timestamp, targetMsg.role)
+                }
+            }
         }
     }
 
@@ -282,9 +291,20 @@ class ChatViewModel(
             if (assistantMessage.id > 0L) {
                 withContext(Dispatchers.IO) {
                     repository?.deleteMessage(assistantMessage.sessionId, assistantMessage.id)
+                    if (cloudRepo != null) {
+                        runCatching {
+                            cloudRepo.deleteMessageFromCloud(assistantMessage.timestamp, assistantMessage.role)
+                        }
+                    }
                 }
             }
-            val historyUpToPrompt = currentList.take(idx).dropLast(1)
+            val promptIdx = currentList.take(idx)
+                .indexOfLast { it.id == precedingPrompt.id && it.id > 0L }
+                .let { found ->
+                    if (found >= 0) found
+                    else currentList.take(idx).lastIndexOf(precedingPrompt).coerceAtLeast(0)
+                }
+            val historyUpToPrompt = currentList.take(promptIdx)
             val effectivePrompt = precedingPrompt.content.ifBlank {
                 "Analyze or edit the attached image"
             }
@@ -349,10 +369,16 @@ class ChatViewModel(
         _selectedImageUri.value = uri
     }
 
-    fun attachDocument(uri: Uri?, name: String?, text: String?) {
+    fun attachDocument(
+        uri: Uri?,
+        name: String?,
+        text: String?,
+        firstPageBase64: String? = null
+    ) {
         _selectedDocumentUri.value = uri
         _selectedDocumentName.value = name
         _selectedDocumentText.value = text
+        _selectedDocumentBase64Image.value = firstPageBase64
     }
 
     fun clearAttachments() {
@@ -360,6 +386,7 @@ class ChatViewModel(
         _selectedDocumentUri.value = null
         _selectedDocumentName.value = null
         _selectedDocumentText.value = null
+        _selectedDocumentBase64Image.value = null
     }
 
     fun clearError() {

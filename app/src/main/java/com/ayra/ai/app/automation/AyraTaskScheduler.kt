@@ -563,7 +563,9 @@ class AyraTaskScheduler(private val context: Context) {
             var targetMinute = 0
             var isSpecificTime = false
 
-            if (normalized.contains("রাত ১২") || normalized.contains("12 am") || normalized.contains("midnight") || normalized.contains("রাত 12")) {
+            if (normalized.contains("রাত ১২") || normalized.contains("রাত 12") ||
+                Regex("\\b(12(?::00)?\\s*am|midnight)\\b").containsMatchIn(normalized)
+            ) {
                 targetHour = 0
                 targetMinute = 0
                 isSpecificTime = true
@@ -580,7 +582,6 @@ class AyraTaskScheduler(private val context: Context) {
                         isMorning && h == 12 -> 0
                         isMorning -> h
                         isPm && h < 12 -> h + 12
-                        !isPm && h == 12 -> 0
                         else -> h
                     }
                     targetMinute = m

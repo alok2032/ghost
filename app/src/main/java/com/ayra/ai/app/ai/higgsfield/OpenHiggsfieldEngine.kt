@@ -6,6 +6,7 @@ import com.ayra.ai.app.ai.providers.ChatRequest
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
 import com.ayra.ai.app.ai.providers.ProviderPool
 import com.ayra.ai.app.ai.providers.ProviderPoolMode
+import com.ayra.ai.app.data.ChatMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -27,8 +28,21 @@ data class HiggsfieldVideoPayload(
 class OpenHiggsfieldEngine(private val context: Context? = null) {
 
     @JvmOverloads
-    fun synthesizeVideoCraft(prompt: String, aspectRatio: String = "16:9"): HiggsfieldVideoPayload {
-        val lower = prompt.lowercase()
+    fun synthesizeVideoCraft(
+        prompt: String,
+        aspectRatio: String = "16:9",
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
+    ): HiggsfieldVideoPayload {
+        val resolvedPrompt = AiMediaPromptSynthesizer.resolveContextAwarePrompt(
+            rawPrompt = prompt,
+            type = "VIDEO",
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val lower = resolvedPrompt.lowercase()
 
         val cameraMotion = when {
             lower.contains("drone") || lower.contains("aerial") -> "Aerial FPV 360 Sweep"
@@ -54,11 +68,14 @@ class OpenHiggsfieldEngine(private val context: Context? = null) {
         val videoBase = AiMediaPromptSynthesizer.buildVideoPayload(
             prompt = prompt,
             context = context,
-            aspectRatio = effectiveAspect
+            aspectRatio = effectiveAspect,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
         )
         val cleanSubject = videoBase.optString("prompt", "")
             .ifBlank {
-                prompt
+                resolvedPrompt
                     .replace(Regex("(?i)(video|craft|generate|cinematic|camera|motion|4k|hd|movie|film|ভিডিও|বানাও)\\s*"), "")
                     .trim()
                     .ifBlank { "Futuristic cinematic sequence" }
@@ -95,31 +112,50 @@ class OpenHiggsfieldEngine(private val context: Context? = null) {
     @JvmOverloads
     suspend fun synthesizeVideoCraftWithAi(
         prompt: String,
-        aspectRatio: String = "16:9"
+        aspectRatio: String = "16:9",
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): HiggsfieldVideoPayload = withContext(Dispatchers.IO) {
-        val baseline = synthesizeVideoCraft(prompt, aspectRatio)
+        val baseline = synthesizeVideoCraft(
+            prompt = prompt,
+            aspectRatio = aspectRatio,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
         val providers = ExternalAiProviders(context)
         val hasOnlineAi = providers.allowExternalWikiGrounding &&
             (com.ayra.ai.app.ai.FirebaseAiEngine.isAvailable(context) || providers.hasAnyConfiguredProvider())
         if (!hasOnlineAi) return@withContext baseline
+
+        val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val contextHint = if (contextBlock.isNotBlank()) "\nPrior context:\n$contextBlock\n" else ""
 
         val directorJson = withTimeoutOrNull(4500L) {
             try {
                 val resp = ProviderPool(context, providers).executeSync(
                     ChatRequest(
                         prompt = """
-                            Design bespoke cinematography metadata for this video prompt: "$prompt" ($aspectRatio).
+                            Design bespoke cinematography metadata for this video prompt: "$prompt" (subject hint: "${baseline.subject}", $aspectRatio).$contextHint
                             Return ONLY raw JSON (no markdown) with exact keys:
                             {"cameraMotion":"...","lensType":"...","lighting":"...","colorGrade":"...","visualPrompt":"..."}
                         """.trimIndent(),
                         mode = ProviderPoolMode.FAST,
+                        history = conversationHistory,
+                        documentText = attachedDocumentText,
                         systemPromptOverride = "You are a Hollywood Director of Photography. Respond strictly with valid compact JSON only."
                     )
                 )
                 resp.text
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.d("OpenHiggsfieldEngine", "AI cinematographer metadata fallback: ${e.message}")
                 null
             }
         }.orEmpty()

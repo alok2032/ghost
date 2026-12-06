@@ -502,6 +502,30 @@ class AyraCloudRepository(
         }
     }
 
+    suspend fun deleteMessageFromCloud(timestampMs: Long, role: String) {
+        if (timestampMs <= 0L) return
+        val uid = currentUserIdOrNull() ?: return
+        val normalizedRole = if (role == "user") "user" else "assistant"
+        try {
+            val snap = firestore.collection("users").document(uid)
+                .collection("messages")
+                .whereEqualTo("timestampMs", timestampMs)
+                .get()
+                .awaitResult()
+            for (doc in snap.documents) {
+                val docRole = doc.getString("role") ?: "assistant"
+                if (docRole == normalizedRole) {
+                    deleteCollectionDocuments(doc.reference.collection("chunks"))
+                    doc.reference.delete().awaitResult()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, "deleteMessageFromCloud")
+        }
+    }
+
     suspend fun syncPluginToCloud(plugin: InstalledGitHubPlugin) {
         if (isCloudSyncSuppressed()) return
         val uid = currentUserIdOrNull() ?: return

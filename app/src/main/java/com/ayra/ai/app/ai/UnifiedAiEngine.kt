@@ -258,12 +258,48 @@ class UnifiedAiEngine @JvmOverloads constructor(
             getCachedResponse(cacheKey)?.let { return@withContext it }
         }
 
+        val historyList = conversationHistory ?: emptyList()
         when (AyraIntentClassifier.classifyIntent(cleanPrompt)) {
-            AyraToolIntent.PDF -> return@withContext specializedExecutors.executePdfStudioAction(cleanPrompt, attachedDocumentText, attachedDocumentName, currentPersona, attachedImageBase64)
-            AyraToolIntent.IMAGE -> return@withContext craftGenerators.generateImageCraft(cleanPrompt, currentPersona, attachedImageBase64)
-            AyraToolIntent.VIDEO -> return@withContext craftGenerators.generateVideoCraft(cleanPrompt, currentPersona, attachedImageBase64)
-            AyraToolIntent.SONG -> return@withContext craftGenerators.generateSongCraft(cleanPrompt, currentPersona)
-            AyraToolIntent.MODEL_3D -> return@withContext craftGenerators.generate3dModelCraft(cleanPrompt, currentPersona)
+            AyraToolIntent.PDF -> return@withContext specializedExecutors.executePdfStudioAction(
+                prompt = cleanPrompt,
+                docText = attachedDocumentText,
+                docName = attachedDocumentName,
+                currentPersona = currentPersona,
+                imageBase64 = attachedImageBase64,
+                conversationHistory = historyList
+            )
+            AyraToolIntent.IMAGE -> return@withContext craftGenerators.generateImageCraft(
+                prompt = cleanPrompt,
+                currentPersona = currentPersona,
+                attachedImageBase64 = attachedImageBase64,
+                conversationHistory = historyList,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
+            AyraToolIntent.VIDEO -> return@withContext craftGenerators.generateVideoCraft(
+                prompt = cleanPrompt,
+                currentPersona = currentPersona,
+                attachedImageBase64 = attachedImageBase64,
+                conversationHistory = historyList,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
+            AyraToolIntent.SONG -> return@withContext craftGenerators.generateSongCraft(
+                prompt = cleanPrompt,
+                currentPersona = currentPersona,
+                conversationHistory = historyList,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName,
+                attachedImageBase64 = attachedImageBase64
+            )
+            AyraToolIntent.MODEL_3D -> return@withContext craftGenerators.generate3dModelCraft(
+                prompt = cleanPrompt,
+                currentPersona = currentPersona,
+                conversationHistory = historyList,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName,
+                attachedImageBase64 = attachedImageBase64
+            )
             AyraToolIntent.DEEP_RESEARCH -> return@withContext specializedExecutors.executeDeepResearch(cleanPrompt, effectivePrompt, currentPersona, attachedImageBase64)
             else -> {}
         }
@@ -572,7 +608,14 @@ class UnifiedAiEngine @JvmOverloads constructor(
                     android.util.Log.w("UnifiedAiEngine", "ECC cognitive fallback failed: ${e.message}")
                 }
             }
-            AiModelTier.OPEN_HIGGSFIELD -> return@withContext craftGenerators.generateVideoCraft(effectivePrompt, currentPersona, attachedImageBase64)
+            AiModelTier.OPEN_HIGGSFIELD -> return@withContext craftGenerators.generateVideoCraft(
+                prompt = effectivePrompt,
+                currentPersona = currentPersona,
+                attachedImageBase64 = attachedImageBase64,
+                conversationHistory = historyList,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
             AiModelTier.SUPERPOWERS -> {
                 val sp = com.ayra.ai.app.ai.superpowers.AyraSuperpowersEngine.detectSuperpower(cleanPrompt)
                     ?: com.ayra.ai.app.ai.superpowers.AyraSuperpowersEngine.SuperpowerType.SYSTEMATIC_DEBUGGING
@@ -613,13 +656,16 @@ class UnifiedAiEngine @JvmOverloads constructor(
             }
         }
 
+        val canAttemptNet = context != null &&
+            com.ayra.ai.app.security.NetworkConnectivityManager.canAttemptNetworkRequests(context)
+        val statusModelLabel = if (canAttemptNet) "AI Service Notice" else "Offline Status"
         val diagnosticSuffix = poolFailureMessage?.takeIf { it.isNotBlank() }?.let { "\n\nDetails: $it" }.orEmpty()
         val honestMessage = if (isBengali) {
             "⚠️ **এআই পরিষেবা অনুপলব্ধ**\n\nবর্তমানে কোনো এআই সরবরাহকারী সার্ভারে সংযোগ করা সম্ভব হয়নি বা বৈধ API কী নেই।\nইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন অথবা Settings থেকে API Key যুক্ত করুন।$diagnosticSuffix"
         } else {
             "⚠️ **AI Service Unavailable**\n\nCould not reach an active AI provider right now.\nPlease check your internet connection and try again, or add an API Key in Settings.$diagnosticSuffix"
         }
-        emitResponse(AiResponse(text = honestMessage, modelUsed = "Offline Status"))
+        emitResponse(AiResponse(text = honestMessage, modelUsed = statusModelLabel))
     }
 
     internal fun determineOptimalModel(text: String): Pair<AiModelTier, String> {

@@ -98,10 +98,13 @@ fun VaultRecoveryScreen(
         statusError = null
         scope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val rawJson = context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader()
-                    ?.use { it.readText() }
-                    .orEmpty()
+                val rawJson = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                        stream,
+                        com.ayra.ai.app.data.DocumentParsers.MAX_BACKUP_JSON_BYTES,
+                        "Encrypted backup"
+                    ).toString(Charsets.UTF_8)
+                }.orEmpty()
                 if (rawJson.isBlank()) {
                     throw IllegalArgumentException("Selected backup file is empty or unreadable.")
                 }

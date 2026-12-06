@@ -230,7 +230,14 @@ class VoiceAssistantManager(
      */
     private fun setupVoiceModulation(targetLocale: Locale, sentiment: UserSentiment) {
         tts?.let { engine ->
-            engine.language = targetLocale
+            val langStatus = runCatching { engine.setLanguage(targetLocale) }
+                .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            val effectiveLocale = if (langStatus == TextToSpeech.LANG_MISSING_DATA || langStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
+                runCatching { engine.setLanguage(Locale.US) }
+                Locale.US
+            } else {
+                targetLocale
+            }
 
             if (personaMode == "GF_COMPANION") {
                 // Apply dynamic emotional modulation
@@ -247,18 +254,20 @@ class VoiceAssistantManager(
                 val voices = engine.voices
                 if (!voices.isNullOrEmpty()) {
                     val sweetFemaleVoice = voices.find { v ->
-                        v.locale.language == targetLocale.language &&
+                        v.locale.language == effectiveLocale.language &&
                                 (v.name.contains("female", ignoreCase = true) ||
                                         v.name.contains("woman", ignoreCase = true) ||
                                         v.name.contains("#female", ignoreCase = true) ||
                                         v.name.contains("sweet", ignoreCase = true) ||
                                         v.quality == Voice.QUALITY_VERY_HIGH)
-                    } ?: voices.find { it.locale.language == targetLocale.language }
+                    } ?: voices.find { it.locale.language == effectiveLocale.language }
                     if (sweetFemaleVoice != null) {
                         engine.voice = sweetFemaleVoice
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.d("VoiceAssistant", "Voice enumeration skipped: ${e.message}")
+            }
         }
     }
 
@@ -274,12 +283,24 @@ class VoiceAssistantManager(
         return detected
     }
 
+    internal fun cleanTextForSpeech(text: String): String {
+        return text
+            .replace(Regex("```[\\s\\S]*?```"), "Code snippet provided in chat.")
+            .replace(Regex("[*#`_~>|\\[\\]()]"), " ")
+            .trim()
+    }
+
     /**
      * Speaks text using ElevenLabs neural voice (when configured) with seamless fallback
      * to dynamic sentiment-modulated Android TTS.
      */
     fun speak(text: String, overrideSentiment: UserSentiment? = null) {
         if (isDestroyed || text.isBlank()) return
+
+        // Clean markdown tags & symbols BEFORE stopping recognizer or requesting audio focus
+        val cleaned = cleanTextForSpeech(text)
+        if (cleaned.isBlank()) return
+
         stopListening()
         requestTtsAudioFocus()
 
@@ -294,13 +315,6 @@ class VoiceAssistantManager(
             else -> _currentSentiment.value
         }
         _currentSentiment.value = targetSentiment
-
-        // Clean markdown tags & symbols for natural voice
-        val cleaned = text
-            .replace(Regex("```[\\s\\S]*?```"), "Code snippet provided in chat.")
-            .replace(Regex("[*#`_~>|\\[\\]()]"), " ")
-            .trim()
-        if (cleaned.isBlank()) return
 
         neuralVoiceJob?.cancel()
         releaseMediaPlayer()

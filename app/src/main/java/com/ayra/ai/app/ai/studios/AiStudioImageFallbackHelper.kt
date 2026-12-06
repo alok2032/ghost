@@ -8,6 +8,7 @@ import com.ayra.ai.app.ai.providers.ExternalAiProviders
 import com.ayra.ai.app.ai.providers.ProviderPool
 import com.ayra.ai.app.ai.providers.ProviderPoolMode
 import com.ayra.ai.app.data.AyraPreferences
+import com.ayra.ai.app.data.ChatMessage
 import com.ayra.ai.app.security.NetworkConnectivityManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,12 +29,18 @@ internal object AiStudioImageFallbackHelper {
         firebaseAiEngine: FirebaseAiEngine,
         prompt: String,
         type: String,
-        attachedImageBase64: String? = null
+        attachedImageBase64: String? = null,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): Pair<String, String> = withContext(Dispatchers.IO) {
         val (cleanSubject, baselineExpanded) = AiMediaPromptSynthesizer.synthesizeVisualPrompt(
             rawPrompt = prompt,
             type = type,
-            context = context
+            context = context,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
         )
         if (context == null || AyraPreferences.isLocalOnlyAiModeEnabled(context)) {
             return@withContext cleanSubject to baselineExpanded
@@ -45,10 +52,19 @@ internal object AiStudioImageFallbackHelper {
             return@withContext cleanSubject to baselineExpanded
         }
 
+        val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val contextSection = if (contextBlock.isNotBlank()) {
+            "\n\nPrior Chat & Document Context (analyze carefully if the request refers to earlier turns or uploaded content):\n$contextBlock"
+        } else ""
+
         val instruction = if (isEdit) {
-            "Inspect the attached image and write ONE concise photorealistic Stable Diffusion English prompt applying this edit request: \"$prompt\". Output ONLY the single English prompt."
+            "Inspect the attached image$contextSection and write ONE concise photorealistic Stable Diffusion English prompt applying this edit request: \"$prompt\" (subject hint: \"$cleanSubject\"). Output ONLY the single English prompt."
         } else {
-            "Translate and expand this visual request into ONE vivid, detailed English Stable Diffusion / Flux prompt (include subject posture, setting, lighting, lens, texture; max 45 words): \"$cleanSubject\". Output ONLY the English prompt."
+            "Analyze the user's request and any prior context below, then synthesize ONE vivid, detailed, self-contained English Stable Diffusion / Flux prompt (include specific subject, posture/action, setting, lighting, lens, texture; max 50 words). User request: \"$prompt\". Resolved subject hint: \"$cleanSubject\".$contextSection\n\nOutput ONLY the English prompt."
         }
 
         val refined = withTimeoutOrNull(4_800L) {
@@ -56,7 +72,7 @@ internal object AiStudioImageFallbackHelper {
                 try {
                     val fb = firebaseAiEngine.generateTextDetailed(
                         prompt = instruction,
-                        systemPrompt = "You are a master diffusion prompt engineer. Output ONLY a single concise English prompt without quotes or markdown.",
+                        systemPrompt = "You are a master diffusion prompt engineer. Resolve all references from prior conversation or attached documents cleanly into a single self-contained English prompt without quotes or markdown.",
                         imageBase64 = attachedImageBase64,
                         enableSearchGrounding = false
                     ).text.trim()
@@ -75,8 +91,10 @@ internal object AiStudioImageFallbackHelper {
                             prompt = instruction,
                             persona = "PROFESSIONAL",
                             mode = ProviderPoolMode.FAST,
+                            history = conversationHistory,
                             imageBase64 = attachedImageBase64,
-                            systemPromptOverride = "You are a master diffusion prompt engineer. Output ONLY a single concise English prompt without quotes or markdown."
+                            documentText = attachedDocumentText,
+                            systemPromptOverride = "You are a master diffusion prompt engineer. Resolve all references from prior conversation or attached documents cleanly into a single self-contained English prompt without quotes or markdown."
                         )
                     ).text.trim()
                     if (pool.isNotBlank()) return@withTimeoutOrNull pool.lineSequence().first().trim()
@@ -105,7 +123,10 @@ internal object AiStudioImageFallbackHelper {
         cleanSubject: String,
         prompt: String,
         aspectRatio: String,
-        attachedImageBase64: String? = null
+        attachedImageBase64: String? = null,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): File? = withContext(Dispatchers.IO) {
         if (AyraPreferences.isLocalOnlyAiModeEnabled(context)) return@withContext null
         val canRunTextAi = FirebaseAiEngine.isAvailable(context) || externalAiProviders.hasAnyConfiguredProvider()
@@ -117,8 +138,15 @@ internal object AiStudioImageFallbackHelper {
             else -> 1024 to 1024
         }
 
+        val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val contextHint = if (contextBlock.isNotBlank()) "\nPrior context:\n$contextBlock\n" else ""
+
         val svgPrompt = """
-            Create a visually rich, finely shaded multi-layer SVG illustration depicting: "$cleanSubject" (original user request: "$prompt").
+            Create a visually rich, finely shaded multi-layer SVG illustration depicting: "$cleanSubject" (original user request: "$prompt").$contextHint
             Requirements:
             - Root element: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 $width $height" width="$width" height="$height">
             - Define rich lighting gradients in <defs> using <linearGradient> and <radialGradient>.
@@ -154,7 +182,9 @@ internal object AiStudioImageFallbackHelper {
                         ChatRequest(
                             prompt = svgPrompt,
                             mode = ProviderPoolMode.FAST,
+                            history = conversationHistory,
                             imageBase64 = attachedImageBase64,
+                            documentText = attachedDocumentText,
                             systemPromptOverride = "You are a digital vector illustrator. Respond strictly with pure self-contained <svg>...</svg> markup."
                         )
                     ).text

@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +75,9 @@ fun SongPlayerCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var isPlaying by remember { mutableStateOf(false) }
+    val cardTrackKey = remember(jsonPayload) { "song_${jsonPayload.hashCode()}" }
+    val activeTrackKey by AyraAudioSynthesizer.activeTrackKeyFlow.collectAsStateWithLifecycle()
+    val isPlaying = activeTrackKey == cardTrackKey
     var isExportingWav by remember { mutableStateOf(false) }
     var expandedLyrics by remember { mutableStateOf(false) }
 
@@ -139,17 +142,14 @@ fun SongPlayerCard(
                     onClick = {
                         if (isPlaying) {
                             AyraAudioSynthesizer.stop()
-                            isPlaying = false
                         } else {
-                            isPlaying = true
                             AyraAudioSynthesizer.playAudioOrSynth(
                                 localAudioPath = localAudioPath,
                                 chordsText = chords,
                                 bpm = parsedBpm,
-                                context = context
-                            ) { active ->
-                                isPlaying = active
-                            }
+                                context = context,
+                                trackKey = cardTrackKey
+                            )
                         }
                     },
                     modifier = Modifier.size(48.dp).testTag("song_play_pause_button")

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,9 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ayra.ai.app.ui.theme.LocalAyraUiConfig
 
-private sealed class MdBlock {
+internal sealed class MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock()
-    data class Quote(val text: String) : MdBlock()
+    data class Quote(val text: String, val headingLevel: Int = 0, val bulletPrefix: String? = null) : MdBlock()
     data class Bullet(val prefix: String, val text: String) : MdBlock()
     data class CodeBlock(val language: String, val code: String) : MdBlock()
     data class Table(val headers: List<String>, val rows: List<List<String>>) : MdBlock()
@@ -63,7 +64,7 @@ private val TRIPLE_LEADING_BOLD_LINE_REGEX = Regex("^\\*{3}([^*\\s].*\\*{2}.*)$"
 private val ORDERED_LIST_REGEX = Regex("^\\d+\\.\\s+.*")
 private val UNBALANCED_TRIPLE_BOLD_REGEX = Regex("\\*{3}([^*\\n]+?)\\*{2}(?!\\*)")
 
-private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
+internal fun parseMarkdownBlocks(raw: String): List<MdBlock> {
     val result = mutableListOf<MdBlock>()
     val lines = raw.replace("\r\n", "\n").split("\n")
     var i = 0
@@ -94,7 +95,23 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
                     result.add(MdBlock.Heading(level, body))
                 }
             }
-            trimmed.startsWith("> ") -> result.add(MdBlock.Quote(trimmed.removePrefix("> ").trim()))
+            trimmed.startsWith("> ") || trimmed == ">" -> {
+                val quoteBody = trimmed.removePrefix(">").trim()
+                val quoteHeading = HEADING_REGEX.matchEntire(quoteBody)
+                when {
+                    quoteHeading != null && (quoteHeading.groupValues[1].length >= 2 || quoteBody.startsWith("# ")) -> {
+                        val qLevel = quoteHeading.groupValues[1].length.coerceIn(1, 4)
+                        result.add(MdBlock.Quote(text = quoteHeading.groupValues[2].trim(), headingLevel = qLevel))
+                    }
+                    quoteBody.startsWith("- ") || quoteBody.startsWith("* ") || quoteBody.startsWith("• ") || quoteBody.startsWith("+ ") -> {
+                        result.add(MdBlock.Quote(text = quoteBody.drop(2).trim(), bulletPrefix = "•"))
+                    }
+                    ORDERED_LIST_REGEX.matches(quoteBody) -> {
+                        result.add(MdBlock.Quote(text = quoteBody.substringAfter(".").trim(), bulletPrefix = quoteBody.substringBefore(".") + "."))
+                    }
+                    else -> result.add(MdBlock.Quote(text = quoteBody))
+                }
+            }
             trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("• ") || trimmed.startsWith("+ ") -> {
                 result.add(MdBlock.Bullet("•", trimmed.drop(2).trim()))
             }
@@ -145,6 +162,19 @@ private fun parseMarkdownBlocks(raw: String): List<MdBlock> {
     return result
 }
 
+internal val BALANCED_MD_LINK_REGEX =
+    Regex("\\[([^\\]]+)]\\((https?://(?:[^()\\s]+|\\([^()\\s]*\\))+)\\)")
+
+internal val INLINE_MARKDOWN_TOKEN_REGEX = Regex(
+    "(\\[[^\\]]+]\\(https?://(?:[^()\\s]+|\\([^()\\s]*\\))+\\)" +
+        "|\\*\\*\\*[^*\\n]+\\*\\*\\*" +
+        "|\\*\\*(?:[^*\\n]|\\*(?!\\*))+?\\*\\*" +
+        "|__[^_\\n]+__" +
+        "|\\*[^*\\n]+\\*" +
+        "|`[^`]+`" +
+        "|https?://(?:[^\\s()\\[\\]<>]+|\\([^\\s()]*\\))+)"
+)
+
 @Composable
 private fun buildInlineAnnotated(
     text: String,
@@ -157,15 +187,30 @@ private fun buildInlineAnnotated(
     }
     return remember(normalizedText, accent, codeBg) {
         buildAnnotatedString {
-            val mdLinkRegex = Regex("\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)")
-            val tokenRegex = Regex("(\\[[^\\]]+]\\(https?://[^)\\s]+\\)|\\*\\*\\*[^*\\n]+\\*\\*\\*|\\*\\*[^*\\n]+\\*\\*|__[^_\\n]+__|\\*[^*\\n]+\\*|`[^`]+`|https?://[^\\s)\\]>]+)")
+            fun AnnotatedString.Builder.appendNestedItalicRuns(inner: String) {
+                val italicRegex = Regex("\\*([^*\\n]+)\\*")
+                var subCursor = 0
+                italicRegex.findAll(inner).forEach { m ->
+                    if (m.range.first > subCursor) {
+                        append(inner.substring(subCursor, m.range.first))
+                    }
+                    pushStyle(SpanStyle(fontStyle = FontStyle.Italic))
+                    append(m.groupValues[1])
+                    pop()
+                    subCursor = m.range.last + 1
+                }
+                if (subCursor < inner.length) {
+                    append(inner.substring(subCursor))
+                }
+            }
+
             var cursor = 0
-            tokenRegex.findAll(normalizedText).forEach { match ->
+            INLINE_MARKDOWN_TOKEN_REGEX.findAll(normalizedText).forEach { match ->
                 if (match.range.first > cursor) {
                     append(normalizedText.substring(cursor, match.range.first))
                 }
                 val token = match.value
-                val mdLinkMatch = mdLinkRegex.matchEntire(token)
+                val mdLinkMatch = BALANCED_MD_LINK_REGEX.matchEntire(token)
                 when {
                     mdLinkMatch != null -> {
                         val label = mdLinkMatch.groupValues[1].trim()
@@ -193,8 +238,9 @@ private fun buildInlineAnnotated(
                         pop()
                     }
                     token.startsWith("**") && token.endsWith("**") && token.length > 4 -> {
+                        val inner = token.substring(2, token.length - 2)
                         pushStyle(SpanStyle(fontWeight = FontWeight.Bold))
-                        append(token.substring(2, token.length - 2))
+                        appendNestedItalicRuns(inner)
                         pop()
                     }
                     token.startsWith("__") && token.endsWith("__") && token.length > 4 -> {
@@ -220,8 +266,10 @@ private fun buildInlineAnnotated(
                         pop()
                     }
                     token.startsWith("http") -> {
+                        val cleanUrl = token.trimEnd('.', ',', ';', ':')
+                        val trailing = token.removePrefix(cleanUrl)
                         val link = LinkAnnotation.Url(
-                            url = token,
+                            url = cleanUrl,
                             styles = TextLinkStyles(
                                 style = SpanStyle(
                                     color = accent,
@@ -230,12 +278,13 @@ private fun buildInlineAnnotated(
                                 )
                             ),
                             linkInteractionListener = {
-                                runCatching { uriHandler.openUri(token) }
+                                runCatching { uriHandler.openUri(cleanUrl) }
                             }
                         )
                         pushLink(link)
-                        append(token)
+                        append(cleanUrl)
                         pop()
+                        if (trailing.isNotEmpty()) append(trailing)
                     }
                     else -> append(token)
                 }
@@ -288,13 +337,31 @@ fun RichMarkdownView(
                             .clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
+                        if (!block.bulletPrefix.isNullOrBlank()) {
+                            Text(
+                                text = block.bulletPrefix,
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.5.sp
+                            )
+                        }
+                        val quoteFontSize = when (block.headingLevel) {
+                            1 -> 16.sp
+                            2 -> 15.sp
+                            in 3..4 -> 14.sp
+                            else -> 13.5.sp
+                        }
                         Text(
                             text = buildInlineAnnotated(block.text, accent, inlineCodeBg),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.5.sp,
-                            fontStyle = FontStyle.Italic
+                            color = if (block.headingLevel in 1..2) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = quoteFontSize,
+                            fontWeight = if (block.headingLevel > 0) FontWeight.Bold else FontWeight.Normal,
+                            fontStyle = if (block.headingLevel > 0) FontStyle.Normal else FontStyle.Italic,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
@@ -326,6 +393,7 @@ fun RichMarkdownView(
                     )
                 }
                 is MdBlock.Table -> {
+                    val colCount = maxOf(block.headers.size, block.rows.maxOfOrNull { it.size } ?: 0)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -337,16 +405,32 @@ fun RichMarkdownView(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            block.headers.forEach { h ->
-                                Text(h, color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            for (c in 0 until colCount) {
+                                val headerCell = block.headers.getOrNull(c).orEmpty()
+                                Text(
+                                    text = buildInlineAnnotated(headerCell, accent, inlineCodeBg),
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.widthIn(min = 84.dp, max = 220.dp)
+                                )
                             }
                         }
                         HorizontalDivider(color = accent.copy(alpha = 0.25f))
-                        block.rows.forEach { row ->
+                        block.rows.forEachIndexed { rIdx, row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { cell ->
-                                    Text(cell, color = onSurface, fontSize = 12.sp)
+                                for (c in 0 until colCount) {
+                                    val cell = row.getOrNull(c).orEmpty()
+                                    Text(
+                                        text = buildInlineAnnotated(cell, accent, inlineCodeBg),
+                                        color = onSurface,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.widthIn(min = 84.dp, max = 220.dp)
+                                    )
                                 }
+                            }
+                            if (rIdx < block.rows.lastIndex) {
+                                HorizontalDivider(color = accent.copy(alpha = 0.1f))
                             }
                         }
                     }

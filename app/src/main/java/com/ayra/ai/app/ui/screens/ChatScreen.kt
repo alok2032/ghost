@@ -137,11 +137,11 @@ fun ChatScreen(
     val showKeyOnboarding by viewModel.showKeyOnboarding.collectAsStateWithLifecycle()
     val pendingAction by viewModel.pendingAction.collectAsStateWithLifecycle()
 
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedDocumentUri by remember { mutableStateOf<Uri?>(null) }
-    var selectedDocumentName by remember { mutableStateOf<String?>(null) }
-    var selectedDocumentText by remember { mutableStateOf<String?>(null) }
-    var selectedDocumentBase64Image by remember { mutableStateOf<String?>(null) }
+    val selectedImageUri by viewModel.selectedImageUri.collectAsStateWithLifecycle()
+    val selectedDocumentUri by viewModel.selectedDocumentUri.collectAsStateWithLifecycle()
+    val selectedDocumentName by viewModel.selectedDocumentName.collectAsStateWithLifecycle()
+    val selectedDocumentText by viewModel.selectedDocumentText.collectAsStateWithLifecycle()
+    val selectedDocumentBase64Image by viewModel.selectedDocumentBase64Image.collectAsStateWithLifecycle()
     var isParsingDocument by remember { mutableStateOf(false) }
 
     var showClearChatDialog by remember { mutableStateOf(false) }
@@ -288,22 +288,26 @@ fun ChatScreen(
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
-                selectedImageUri = withContext(Dispatchers.IO) {
+                val savedUri = withContext(Dispatchers.IO) {
                     ChatScreenMediaHelper.saveAttachmentImageToVault(context, uri, "gallery_img")
                 }
+                viewModel.attachImage(savedUri)
             }
         }
     }
     val documentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            selectedDocumentUri = uri
+            viewModel.attachDocument(uri, null, null, null)
             isParsingDocument = true
             scope.launch {
                 try {
                     val parsed = withContext(Dispatchers.IO) { ChatScreenMediaHelper.processSelectedDocument(context, uri, db) }
-                    selectedDocumentName = parsed.name
-                    selectedDocumentText = parsed.extractedText
-                    selectedDocumentBase64Image = parsed.firstPageBase64
+                    viewModel.attachDocument(
+                        uri = uri,
+                        name = parsed.name,
+                        text = parsed.extractedText,
+                        firstPageBase64 = parsed.firstPageBase64
+                    )
                 } finally {
                     isParsingDocument = false
                 }
@@ -314,9 +318,10 @@ fun ChatScreen(
         val captureUri = tempCameraUri
         if (success && captureUri != null) {
             scope.launch {
-                selectedImageUri = withContext(Dispatchers.IO) {
+                val savedUri = withContext(Dispatchers.IO) {
                     ChatScreenMediaHelper.saveCapturedCameraPhoto(context, captureUri)
                 }
+                viewModel.attachImage(savedUri)
             }
         }
     }
@@ -386,8 +391,7 @@ fun ChatScreen(
 
         scope.launch {
             if (!viewModel.tryStartSending()) return@launch
-            selectedImageUri = null; selectedDocumentUri = null; selectedDocumentText = null
-            selectedDocumentName = null; selectedDocumentBase64Image = null
+            viewModel.clearAttachments()
             viewModel.clearInput()
 
             val detectedSentiment = voiceManager.detectAndApplySentiment(trimmed)
@@ -550,7 +554,7 @@ fun ChatScreen(
                                         )
                                     }
                                 } else null,
-                                onDelete = if (!isGenerating && msg.id > 0L) { { viewModel.deleteMessage(msg.id) } } else null
+                                onDelete = if (!isGenerating && msg.id > 0L) { { viewModel.deleteMessage(msg.id, cloudRepo) } } else null
                             )
                         }
                         if (isGenerating) {
@@ -579,12 +583,12 @@ fun ChatScreen(
 
             ChatAttachmentPreviewBanners(
                 selectedImageUri = selectedImageUri,
-                onClearImage = { selectedImageUri = null },
+                onClearImage = { viewModel.attachImage(null) },
                 selectedDocumentName = selectedDocumentName,
                 isParsingDocument = isParsingDocument,
                 onClearDocument = {
-                    selectedDocumentUri = null; selectedDocumentName = null
-                    selectedDocumentText = null; selectedDocumentBase64Image = null; isParsingDocument = false
+                    viewModel.attachDocument(null, null, null, null)
+                    isParsingDocument = false
                 },
                 pendingMemoryCandidate = pendingMemoryCandidate,
                 onDismissMemoryCandidate = { viewModel.dismissPendingMemorySave() },

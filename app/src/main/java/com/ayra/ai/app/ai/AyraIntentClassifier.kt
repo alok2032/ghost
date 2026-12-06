@@ -92,12 +92,16 @@ object AyraIntentClassifier {
         val lower = trimmed.lowercase()
         val isExplicitCreation = lower.contains("বানাও") || lower.contains("বানিয়ে দাও") ||
                 lower.contains("আঁকো") || lower.contains("আঁকুন") || lower.contains("এঁকে দাও") ||
+                lower.contains("তৈরি কর") ||
                 lower.contains("draw a ") || lower.contains("draw an ") ||
                 lower.contains("paint a ") || lower.contains("paint an ") ||
                 lower.contains("sketch a ") || lower.contains("sketch an ") ||
                 lower.contains("create a ") || lower.contains("generate a ") ||
                 lower.contains("make a ") || lower.contains("banano") ||
                 lower.contains("banai dao") || lower.contains("banie dao") ||
+                lower.contains("baniye dao") || lower.contains("banaao") ||
+                lower.contains("banao") || lower.contains("banaw") ||
+                lower.contains("toiri") || lower.contains("kore dao") ||
                 lower.contains("chobi dao") || lower.contains("pic dao") ||
                 lower.contains("photo dao") || lower.contains("render")
 
@@ -120,17 +124,19 @@ object AyraIntentClassifier {
         // PDF Intent
         val hasPdf = lower.contains("pdf") || lower.contains("পিডিএফ")
         val hasDoc = lower.contains("document") || lower.contains("ডকুমেন্ট")
-        val hasPdfAction = lower.contains("বানাও") || lower.contains("banano") || lower.contains("তৈরি") ||
-                lower.contains("toiri") || lower.contains("banie") || lower.contains("বানিয়ে") ||
-                lower.contains("create") || lower.contains("make") || lower.contains("generate") ||
-                lower.contains("export") || lower.contains("save") || lower.contains("download")
+        val hasPdfAction = lower.contains("বানাও") || lower.contains("banano") || lower.contains("banao") ||
+                lower.contains("banaao") || lower.contains("banaw") || lower.contains("তৈরি") ||
+                lower.contains("toiri") || lower.contains("banie") || lower.contains("baniye") ||
+                lower.contains("বানিয়ে") || lower.contains("create") || lower.contains("make") ||
+                lower.contains("generate") || lower.contains("export") || lower.contains("save") ||
+                lower.contains("download")
         if (hasPdf && (hasPdfAction || hasDoc)) {
             return AyraToolIntent.PDF
         }
 
         val isQuestionForm = QUESTION_PREFIX_REGEX.matcher(trimmed).find() ||
                 isExplanatoryBnHi ||
-                lower.startsWith("how to ") || lower.contains("kivabe")
+                lower.startsWith("how to ") || lower.contains("kivabe") || lower.contains("kibhabe")
 
         // Image Intent
         val hasExplicitBnDraw = lower.contains("আঁকো") || lower.contains("আঁকুন") ||
@@ -139,17 +145,21 @@ object AyraIntentClassifier {
         if (!isQuestionForm && hasExplicitBnDraw) {
             return AyraToolIntent.IMAGE
         }
+        val hasImgTerm = Regex("\\b(image|images|photo|photos|picture|pictures|pic|pics|wallpaper|portrait|artwork|illustration|chobi|chhobi|sobi|foto)\\b").containsMatchIn(lower) ||
+                lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো") || lower.contains("পিক")
+        val hasInteractive3dRequest = Regex("\\b(3d|cad)\\s+(model|mesh|viewer|drone|object|cad)\\b").containsMatchIn(lower) ||
+                lower.contains("3d model") || lower.contains("৩ডি মডেল")
         val isTechnicalVisual = lower.contains("tips") || lower.contains("diagram") || lower.contains("flowchart") ||
                 lower.contains("architecture") || lower.contains("uml") || lower.contains("schema") ||
                 lower.contains("chart") || lower.contains("graph") || lower.contains("wireframe") ||
                 lower.contains("cadastral") || lower.contains("readable") ||
-                lower.contains("3d") || lower.contains("video") || lower.contains("pdf") || lower.contains("song")
+                (lower.contains("3d") && (!hasImgTerm || hasInteractive3dRequest)) ||
+                lower.contains("video") || lower.contains("reel") || lower.contains("pdf") ||
+                Regex("\\b(song|songs|music|lyrics|gaan|gan)\\b").containsMatchIn(lower)
         val hasDirectArtVerb = Regex("\\b(draw|paint|sketch)\\s+(an?\\s+|me\\s+an?\\s+)?[a-z]").containsMatchIn(lower)
         if (!isQuestionForm && hasDirectArtVerb && !isTechnicalVisual) {
             return AyraToolIntent.IMAGE
         }
-        val hasImgTerm = Regex("\\b(image|images|photo|photos|picture|pictures|pic|pics|wallpaper|portrait|artwork|illustration|chobi|foto)\\b").containsMatchIn(lower) ||
-                lower.contains("ছবি") || lower.contains("চিত্র") || lower.contains("ফটো") || lower.contains("পিক")
         val hasEditImgAction = lower.contains("edit") || lower.contains("restyle") || lower.contains("recreate") ||
                 lower.contains("remove background") || lower.contains("change background") ||
                 lower.contains("turn this") || lower.contains("এডিট")
@@ -160,12 +170,12 @@ object AyraIntentClassifier {
                 lower.contains("বানিয়ে দাও") || lower.contains("বানিয়ে দিন") || lower.contains("বানিয়ে দিন") ||
                 lower.contains("দাও") || lower.contains("দিন") || lower.contains("চাই") ||
                 lower.contains("দেখাও") || lower.contains("তৈরি") ||
-                Regex("\\b(banano|banai|banie|banao|akho|anko|aanko|dao|daw|de|din|chai|dekhao|koro)\\b").containsMatchIn(lower) ||
+                Regex("\\b(banano|banai|banie|baniye|banao|banaao|banaw|toiri|akho|ankh|anko|aanko|dao|daw|de|din|chai|dekhao|koro)\\b").containsMatchIn(lower) ||
                 hasEditImgAction) &&
                 !isTechnicalVisual
         val hasInformationalInquiryCue = Regex("\\b(file\\s+extension|extension|resolution|format|meaning|difference|history|size|explain|what|why|how|tutorial|guide)\\b")
             .containsMatchIn(lower) || lower.contains("কীভাবে") || lower.contains("কিভাবে") || lower.contains("মানে")
-        val isStandaloneVisualPhrase = Regex("^(?:ekta|akti|ekti|একটা|একটি)?\\s*(?:a|an|the)?\\s*[\\p{L}\\p{M}0-9,'\\s-]{2,60}\\s+(?:wallpaper|portrait|artwork|illustration|chobi|ছবি|ফটো|পিক)$")
+        val isStandaloneVisualPhrase = Regex("^(?:ekta|akti|ekti|একটা|একটি)?\\s*(?:a|an|the)?\\s*[\\p{L}\\p{M}0-9,'\\s-]{2,60}\\s+(?:wallpaper|portrait|artwork|illustration|chobi|chhobi|sobi|ছবি|ফটো|পিক)$")
             .containsMatchIn(lower) || Regex("^(?:photo|picture|image)\\s+of\\s+.{2,60}$").containsMatchIn(lower)
         if (!isQuestionForm && !hasInformationalInquiryCue && !isTechnicalVisual &&
             ((hasImgTerm && hasImgAction) || isStandaloneVisualPhrase)
@@ -174,18 +184,22 @@ object AyraIntentClassifier {
         }
 
         // Video Intent
-        val hasVidTerm = lower.contains("video") || lower.contains("ভিডিও") || lower.contains("cinematic")
+        val hasVidTerm = lower.contains("video") || Regex("\\b(reel|reels|short\\s+clip)\\b").containsMatchIn(lower) ||
+                lower.contains("ভিডিও") || lower.contains("cinematic")
         val hasVidAction = lower.contains("video edit") || lower.contains("video banano") || lower.contains("video toiri") ||
                 lower.contains("ভিডিও বানাও") || lower.contains("ভিডিও তৈরি") ||
                 (hasVidTerm && (lower.contains("generate") || lower.contains("make") || lower.contains("create") ||
-                    lower.contains("render") || lower.contains("banano") || lower.contains("toiri") || lower.contains("বানাও") ||
-                    lower.contains("তৈরি") || lower.contains("collision") || lower.contains("galaxy") || lower.contains("black hole")))
+                    lower.contains("render") || lower.contains("banano") || lower.contains("banao") ||
+                    lower.contains("banaao") || lower.contains("banaw") || lower.contains("banie") ||
+                    lower.contains("baniye") || lower.contains("toiri") || lower.contains("বানাও") ||
+                    lower.contains("তৈরি") || lower.contains("koro") || lower.contains("dao") ||
+                    lower.contains("collision") || lower.contains("galaxy") || lower.contains("black hole")))
         if (!isQuestionForm && hasVidAction && !lower.contains("video game")) {
             return AyraToolIntent.VIDEO
         }
 
         // Song Intent
-        val hasSongTerm = Regex("\\b(song|songs|music|lyrics)\\b").containsMatchIn(lower) || lower.contains("গান")
+        val hasSongTerm = Regex("\\b(song|songs|music|lyrics|gaan|gan)\\b").containsMatchIn(lower) || lower.contains("গান")
         val isComposeProgramming = lower.contains("jetpack compose") || lower.contains("compose e") ||
                 lower.contains("compose er") || lower.contains("compose recomposition") ||
                 lower.contains("compose animation") || lower.contains("compose kivabe") ||
@@ -195,14 +209,22 @@ object AyraIntentClassifier {
                 lower.contains("create a song") || lower.contains("make a song") || lower.contains("generate a song") ||
                 lower.contains("generate music") || lower.contains("create music") || lower.contains("make music") ||
                 lower.contains("গান লিখ") || lower.contains("লিরিক্স") || lower.contains("প্রেমের গান") ||
-                (hasSongTerm && (lower.contains("acoustic") || lower.contains("synthwave") || lower.contains("বানাও") || lower.contains("তৈরি"))))
+                (hasSongTerm && (lower.contains("acoustic") || lower.contains("synthwave") ||
+                    lower.contains("banao") || lower.contains("banaao") || lower.contains("banaw") ||
+                    lower.contains("banano") || lower.contains("toiri") || lower.contains("banie") ||
+                    lower.contains("baniye") || lower.contains("koro") || lower.contains("dao") ||
+                    lower.contains("generate") || lower.contains("create") || lower.contains("make") ||
+                    lower.contains("বানাও") || lower.contains("তৈরি"))))
         if (!isQuestionForm && hasSongAction && !lower.contains("history of music")) {
             return AyraToolIntent.SONG
         }
 
         // 3D Model Intent
         val has3dTerm = lower.contains("3d") || lower.contains("cad")
-        val has3dAction = (has3dTerm && (lower.contains("model") || lower.contains("drone") || lower.contains("interactive") || lower.contains("মডেল") || lower.contains("বানাও"))) && !lower.contains("cadastral")
+        val has3dAction = (has3dTerm && (lower.contains("model") || lower.contains("mesh") || lower.contains("drone") ||
+                lower.contains("interactive") || lower.contains("মডেল") || lower.contains("বানাও") ||
+                lower.contains("banao") || lower.contains("banaw") || lower.contains("toiri") ||
+                lower.contains("create") || lower.contains("make") || lower.contains("generate"))) && !lower.contains("cadastral")
         if (has3dAction) {
             return AyraToolIntent.MODEL_3D
         }

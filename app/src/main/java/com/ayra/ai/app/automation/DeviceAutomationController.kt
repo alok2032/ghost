@@ -58,7 +58,9 @@ class DeviceAutomationController(private val context: Context) {
                 "tutorial", "guide",
                 "কি", "কী", "কেন", "কীভাবে", "কেমন", "কারা", "কখন", "কোথায় অবস্থিত",
                 "পার্থক্য", "ব্যাখ্যা", "বোঝাও", "বলুন", "বলো তো", "কাকে বলে", "সংজ্ঞা",
-                "কোড লেখো", "প্রোগ্রাম", "অ্যালগরিদম", "গণিত", "ইতিহাস", "উদাহরণ"
+                "কোড লেখো", "প্রোগ্রাম", "অ্যালগরিদম", "গণিত", "ইতিহাস", "উদাহরণ",
+                "ki", "keno", "kivabe", "kibhabe", "kothay", "kobe", "kon",
+                "eta ki", "kake bole", "mane ki", "korbo kivabe"
             )
 
             for (indicator in questionIndicators) {
@@ -76,6 +78,7 @@ class DeviceAutomationController(private val context: Context) {
                             lower.contains("switch on") || lower.contains("switch off") ||
                             lower.contains("জ্বালাও") || lower.contains("নিভাও") ||
                             lower.contains("অন করো") || lower.contains("অফ করো") ||
+                            lower.contains("on koro") || lower.contains("off koro") ||
                             lower.contains("কানেক্ট করো") || lower.contains("ডিসকানেক্ট করো")) &&
                             (lower.contains("torch") || lower.contains("flashlight") || lower.contains("wifi") ||
                                     lower.contains("bluetooth") || lower.contains("vpn") || lower.contains("টর্চ") ||
@@ -208,27 +211,45 @@ class DeviceAutomationController(private val context: Context) {
 
         // 3. Alarm Intent
         if (isAlarmIntent(lower)) {
-            var hour = 7
-            var minute = 0
-            val isPm = lower.contains("pm") || lower.contains("রাত") || lower.contains("সন্ধ্যা")
-
-            val timeMatcher = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(userInput)
-            if (timeMatcher.find()) {
-                hour = timeMatcher.group(1)?.toIntOrNull() ?: 7
-                minute = timeMatcher.group(2)?.toIntOrNull() ?: 0
-            } else {
-                val singleHourMatcher = Pattern.compile("(\\d{1,2})\\s*(?:am|pm|টা|baje|o'clock)?", Pattern.CASE_INSENSITIVE).matcher(userInput)
-                if (singleHourMatcher.find()) {
-                    hour = singleHourMatcher.group(1)?.toIntOrNull() ?: 7
-                }
-            }
-            if (isPm && hour < 12) hour += 12
-            if (!isPm && hour == 12 && (lower.contains("am") || lower.contains("সকাল"))) hour = 0
-
-            return ProposedAction.SetAlarm(hour = hour.coerceIn(0, 23), minute = minute.coerceIn(0, 59), label = "Ayra AI Assistant Alarm")
+            val (hour, minute) = parseAlarmHourMinute(userInput)
+            return ProposedAction.SetAlarm(hour = hour, minute = minute, label = "Ayra AI Assistant Alarm")
         }
 
         return null
+    }
+
+    internal fun parseAlarmHourMinute(userInput: String): Pair<Int, Int> {
+        val lower = userInput.lowercase()
+        var hour = 7
+        var minute = 0
+        val isPm = Regex("\\bpm\\b").containsMatchIn(lower) ||
+            Regex("\\d\\s*pm\\b").containsMatchIn(lower) ||
+            lower.contains("রাত") || lower.contains("সন্ধ্যা")
+        val isAm = Regex("\\bam\\b").containsMatchIn(lower) ||
+            Regex("\\d\\s*am\\b").containsMatchIn(lower) ||
+            lower.contains("সকাল")
+
+        val colonTime = Regex("\\b(\\d{1,2}):(\\d{2})\\b").find(userInput)
+        if (colonTime != null) {
+            hour = colonTime.groupValues[1].toIntOrNull() ?: 7
+            minute = colonTime.groupValues[2].toIntOrNull() ?: 0
+        } else {
+            val explicitHour = Regex("(?:at\\s+)?(\\d{1,2})\\s*(am|pm|টা|টায়|baje|o'clock)", RegexOption.IGNORE_CASE).find(userInput)
+            if (explicitHour != null) {
+                hour = explicitHour.groupValues[1].toIntOrNull() ?: 7
+                val suffix = explicitHour.groupValues[2].lowercase()
+                if (suffix == "pm" && hour < 12) hour += 12
+                if (suffix == "am" && hour == 12) hour = 0
+            } else {
+                val fallbackHour = Regex("\\b(\\d{1,2})(?!st|nd|rd|th)\\b", RegexOption.IGNORE_CASE).find(userInput)
+                if (fallbackHour != null) {
+                    hour = fallbackHour.groupValues[1].toIntOrNull() ?: 7
+                }
+            }
+        }
+        if (isPm && hour < 12) hour += 12
+        if (!isPm && isAm && hour == 12) hour = 0
+        return hour.coerceIn(0, 23) to minute.coerceIn(0, 59)
     }
 
     /**
@@ -237,16 +258,25 @@ class DeviceAutomationController(private val context: Context) {
     fun executeConfirmedAction(action: ProposedAction): AutomationResult {
         return when (action) {
             is ProposedAction.DirectCall -> {
-                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${action.phoneNumber}")).apply {
+                val cleanedNum = action.phoneNumber.trim()
+                val isDialable = cleanedNum.matches(Regex("^\\+?[0-9#*\\-()\\s]{3,18}$")) &&
+                    cleanedNum.any { it.isDigit() }
+                if (!isDialable) {
+                    return AutomationResult(
+                        executed = false,
+                        feedbackMessage = "⚠️ Could not resolve a valid phone number for \"${action.displayName}\". Grant Contacts permission or provide phone digits."
+                    )
+                }
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanedNum")).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 try {
                     context.startActivity(intent)
                     AutomationResult(
                         executed = true,
-                        feedbackMessage = "📞 Opened phone dialer for ${action.displayName} (${action.phoneNumber}) / ডায়ালার খোলা হয়েছে।",
+                        feedbackMessage = "📞 Opened phone dialer for ${action.displayName} ($cleanedNum) / ডায়ালার খোলা হয়েছে।",
                         actionType = "DIAL_PHONE",
-                        extraData = action.phoneNumber
+                        extraData = cleanedNum
                     )
                 } catch (e: Exception) {
                     AutomationResult(executed = false, feedbackMessage = "Unable to open phone dialer: ${e.localizedMessage}")
@@ -302,10 +332,14 @@ class DeviceAutomationController(private val context: Context) {
                 )
             }
             is ProposedAction.ToggleTorch -> {
-                toggleFlashlight(action.enable)
+                val ok = toggleFlashlight(action.enable)
                 AutomationResult(
-                    executed = true,
-                    feedbackMessage = if (action.enable) "🔦 Flashlight turned ON / টর্চ জ্বালানো হয়েছে।" else "🔦 Flashlight turned OFF / টর্চ বন্ধ করা হয়েছে।",
+                    executed = ok,
+                    feedbackMessage = when {
+                        ok && action.enable -> "🔦 Flashlight turned ON / টর্চ জ্বালানো হয়েছে।"
+                        ok && !action.enable -> "🔦 Flashlight turned OFF / টর্চ বন্ধ করা হয়েছে।"
+                        else -> "🔦 Could not change flashlight state (camera flash unavailable or busy)."
+                    },
                     actionType = "FLASHLIGHT"
                 )
             }
@@ -444,9 +478,14 @@ class DeviceAutomationController(private val context: Context) {
             AutomationResult(executed = true, feedbackMessage = msg, actionType = "FLASHLIGHT", extraData = target.toString())
         } else {
             AutomationResult(
-                executed = true,
-                feedbackMessage = if (target) "🔦 Flashlight command sent. (Ensure camera flash permission is granted)." else "🔦 Flashlight turned off.",
-                actionType = "FLASHLIGHT"
+                executed = false,
+                feedbackMessage = if (target) {
+                    "🔦 Could not enable flashlight (camera flash unavailable or busy)."
+                } else {
+                    "🔦 Could not turn off flashlight on this device."
+                },
+                actionType = "FLASHLIGHT",
+                extraData = target.toString()
             )
         }
     }
@@ -556,17 +595,25 @@ class DeviceAutomationController(private val context: Context) {
 
     private fun executeConnectivityCommand(input: String): AutomationResult {
         return if (input.contains("wifi") || input.contains("ওয়াইফাই")) {
-            openWifiSettings()
+            val ok = openWifiSettings()
             AutomationResult(
-                executed = true,
-                feedbackMessage = "📶 Opening Wi-Fi controls... / ওয়াইফাই সেটিংস খোলা হয়েছে।",
+                executed = ok,
+                feedbackMessage = if (ok) {
+                    "📶 Opening Wi-Fi controls... / ওয়াইফাই সেটিংস খোলা হয়েছে।"
+                } else {
+                    "📶 Could not open Wi-Fi settings on this device."
+                },
                 actionType = "WIFI"
             )
         } else {
-            openBluetoothSettings()
+            val ok = openBluetoothSettings()
             AutomationResult(
-                executed = true,
-                feedbackMessage = "ᛒ Opening Bluetooth controls... / ব্লুটুথ সেটিংস খোলা হয়েছে।",
+                executed = ok,
+                feedbackMessage = if (ok) {
+                    "ᛒ Opening Bluetooth controls... / ব্লুটুথ সেটিংস খোলা হয়েছে।"
+                } else {
+                    "ᛒ Could not open Bluetooth settings on this device."
+                },
                 actionType = "BLUETOOTH"
             )
         }
@@ -644,29 +691,7 @@ class DeviceAutomationController(private val context: Context) {
     }
 
     private fun executeSetAlarm(input: String): AutomationResult {
-        var hour = 7
-        var minute = 0
-        var isPm = false
-
-        val lower = input.lowercase()
-        if (lower.contains("pm") || lower.contains("রাত") || lower.contains("সন্ধ্যা")) {
-            isPm = true
-        }
-
-        val timeMatcher = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(input)
-        if (timeMatcher.find()) {
-            hour = timeMatcher.group(1)?.toIntOrNull() ?: 7
-            minute = timeMatcher.group(2)?.toIntOrNull() ?: 0
-        } else {
-            val singleHourMatcher = Pattern.compile("(\\d{1,2})\\s*(?:am|pm|টা|baje|o'clock)?", Pattern.CASE_INSENSITIVE).matcher(input)
-            if (singleHourMatcher.find()) {
-                hour = singleHourMatcher.group(1)?.toIntOrNull() ?: 7
-            }
-        }
-
-        if (isPm && hour < 12) {
-            hour += 12
-        }
+        val (hour, minute) = parseAlarmHourMinute(input)
 
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             putExtra(AlarmClock.EXTRA_HOUR, hour)
@@ -803,10 +828,10 @@ class DeviceAutomationController(private val context: Context) {
 
         // Settings
         if (appName.contains("settings") || appName.contains("সেটিংস")) {
-            openSettings()
+            val ok = openSettings()
             return AutomationResult(
-                executed = true,
-                feedbackMessage = "⚙️ Settings opened! / সেটিংস খোলা হয়েছে।",
+                executed = ok,
+                feedbackMessage = if (ok) "⚙️ Settings opened! / সেটিংস খোলা হয়েছে।" else "⚙️ Could not open system Settings.",
                 actionType = "OPEN_APP",
                 extraData = "Settings"
             )

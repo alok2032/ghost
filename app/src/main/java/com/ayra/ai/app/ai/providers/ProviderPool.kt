@@ -135,11 +135,10 @@ class ProviderPool @JvmOverloads constructor(
                 SecureAiGatewayClient.evaluateProviderAccess(context, p).allowed
         }
 
-        val isStrictLocalRouting = request.routingMode == AiRoutingMode.PRIVACY_LOCAL &&
-            channels.any { it.provider == AiProviderType.LOCAL_OLLAMA }
+        val isStrictLocalRouting = request.routingMode == AiRoutingMode.PRIVACY_LOCAL
         val routedChannels = ProviderRoutingSupport.prioritizeChannelsForRoutingMode(channels, request.routingMode)
         val routedProviders = if (isStrictLocalRouting) {
-            availableProviders.filter { it == AiProviderType.LOCAL_OLLAMA }.ifEmpty { availableProviders }
+            availableProviders.filter { it == AiProviderType.LOCAL_OLLAMA }
         } else {
             availableProviders
         }
@@ -158,6 +157,19 @@ class ProviderPool @JvmOverloads constructor(
                     context = context,
                     hasExplicitTestOverrides = externalProviders.isTestHarnessMode
                 ))
+
+        if (isStrictLocalRouting && routedChannels.isEmpty() && routedProviders.isEmpty()) {
+            emit(
+                AyraStreamEvent.Error(
+                    AyraError.ProviderDown(
+                        AiProviderType.LOCAL_OLLAMA,
+                        403,
+                        "Strict Private / Local LAN routing is active, and no Local Ollama / LM Studio endpoint is configured. Refusing cloud AI fallback."
+                    )
+                )
+            )
+            return@flow
+        }
 
         if (routedChannels.isEmpty() && routedProviders.isEmpty() && !isFirebaseAiReady && !isRouteBReady) {
             val savedIgnoringConsent = if (!externalProviders.isTestHarnessMode && context != null) {
@@ -342,7 +354,12 @@ class ProviderPool @JvmOverloads constructor(
         )
         var lastError: AyraError? = priorError
 
-        val candidateList: List<AiModelChannel> = if (channels.isNotEmpty()) {
+        val hasKeyedPollinations = context?.let { AyraPreferences.getPollinationsKey(it).isNotBlank() } == true
+        val allowKeylessPollinations = hasKeyedPollinations ||
+            externalProviders.isTestHarnessMode ||
+            request.preferredProvider == AiProviderType.POLLINATIONS_FREE
+
+        val rawCandidates: List<AiModelChannel> = if (channels.isNotEmpty()) {
             channels
         } else {
             fallbackProviders.map { p ->
@@ -361,6 +378,9 @@ class ProviderPool @JvmOverloads constructor(
                     keyResolver = { externalProviders.getProviderKey(p) }
                 )
             }
+        }
+        val candidateList: List<AiModelChannel> = rawCandidates.filter {
+            it.provider != AiProviderType.POLLINATIONS_FREE || allowKeylessPollinations
         }
 
         var triedFirebaseAi = false

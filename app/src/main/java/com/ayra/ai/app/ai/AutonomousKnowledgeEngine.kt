@@ -1039,6 +1039,7 @@ object AutonomousKnowledgeEngine {
                 .replace(Regex("(?i)\\b(what|is|the|current|today|todays|today's|now|right|live|weather|forecast|temperature|temp|rain|humidity|wind|aqi|air|quality|climate|report|in|at|of|for|abohawa|tapmatra|brishti|ajke|ajker|ekhon)\\b"), " ")
                 .replace(Regex("(?<=\\s)(আজ|আজকে|আজকের|এখন|এখনকার|আবহাওয়া|আবহাওয়া|তাপমাত্রা|বৃষ্টি|কেমন|কত|আছে|হবে)(?=\\s)"), " ")
                 .replace(WHITESPACE_REGEX, " ").trim()
+            var usedDefaultCityFallback = false
             val mappedCity = when (cleanLoc.lowercase(Locale.ROOT)) {
                 "কলকাতা", "কলকাতার", "kolkata" -> "Kolkata"
                 "ঢাকা", "ঢাকার", "dhaka" -> "Dhaka"
@@ -1049,7 +1050,15 @@ object AutonomousKnowledgeEngine {
                 "সিলেট", "sylhet" -> "Sylhet"
                 "লন্ডন", "london" -> "London"
                 "নিউ ইয়র্ক", "নিউইয়র্ক", "new york" -> "New York"
-                else -> cleanLoc.replace(Regex("ের$|র$"), "").ifBlank { if (isBengali) "Kolkata" else "London" }
+                else -> {
+                    val stripped = cleanLoc.replace(Regex("ের$|র$"), "").trim()
+                    if (stripped.isBlank()) {
+                        usedDefaultCityFallback = true
+                        if (isBengali) "Kolkata" else "London"
+                    } else {
+                        stripped
+                    }
+                }
             }
             val geoBase = geoBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                 ?: "https://geocoding-api.open-meteo.com/"
@@ -1122,6 +1131,9 @@ object AutonomousKnowledgeEngine {
                         append("\n")
                     }
                     if (obsTime.isNotBlank()) append("• Station Local Time: $obsTime (${fJson.optString("timezone_abbreviation", "local")})")
+                    if (usedDefaultCityFallback) {
+                        append("\n• Note: No city was specified in prompt; showing fallback reference weather for $resolvedName.")
+                    }
                 }.trim()
                 val cit = WikiCitation("Open-Meteo Live Weather: $resolvedName", "https://open-meteo.com/", "Live Weather Telemetry")
                 Pair(text, listOf(cit))
@@ -1340,13 +1352,27 @@ object AutonomousKnowledgeEngine {
         baseUrlOverride: String? = null
     ): Pair<String, List<WikiCitation>> {
         return try {
-            val asciiTerms = query.replace(Regex("[^\\p{ASCII}]"), " ")
+            val bnTopicMap = listOf(
+                "বাংলাদেশ" to "Bangladesh", "ঢাকা" to "Dhaka",
+                "ভারত" to "India", "ইন্ডিয়া" to "India", "কলকাতা" to "Kolkata", "দিল্লি" to "Delhi",
+                "পশ্চিমবঙ্গ" to "West Bengal", "ক্রিকেট" to "cricket", "ফুটবল" to "football",
+                "নির্বাচন" to "election", "রাজনীতি" to "politics", "অর্থনীতি" to "economy",
+                "প্রযুক্তি" to "technology", "এআই" to "AI", "কৃত্রিম বুদ্ধিমত্তা" to "artificial intelligence",
+                "আবহাওয়া" to "weather", "আবহাওয়া" to "weather", "যুদ্ধ" to "war", "বিশ্ব" to "world"
+            )
+            val mappedBnTerms = bnTopicMap.mapNotNull { (bn, en) ->
+                if (query.contains(bn, ignoreCase = true)) en else null
+            }
+            val rawAsciiTerms = query.replace(Regex("[^\\p{ASCII}]"), " ")
                 .replace(WHITESPACE_REGEX, " ")
                 .trim()
-                .ifBlank { "world news" }
                 .split(" ")
+                .filter { it.length >= 2 }
+            val asciiTerms = (mappedBnTerms + rawAsciiTerms)
+                .distinct()
                 .take(4)
                 .joinToString(" ")
+                .ifBlank { "world news" }
             val encoded = URLEncoder.encode(asciiTerms, "UTF-8")
             val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                 ?: "https://api.gdeltproject.org/"

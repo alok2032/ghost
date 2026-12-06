@@ -535,7 +535,7 @@ fun ThreeDModelCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Model3dKind.entries.forEach { kind ->
-                val isSelected = selectedKind == kind
+                val isSelected = !useCustomMesh && selectedKind == kind
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -553,9 +553,9 @@ fun ThreeDModelCard(
                 ) {
                     Text(
                         text = kind.label,
-                        color = if (!useCustomMesh && isSelected) NeonCyan else TextSecondary,
+                        color = if (isSelected) NeonCyan else TextSecondary,
                         fontSize = 10.sp,
-                        fontWeight = if (!useCustomMesh && isSelected) FontWeight.Bold else FontWeight.Normal
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
             }

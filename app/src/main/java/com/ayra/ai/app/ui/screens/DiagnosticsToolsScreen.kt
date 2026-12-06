@@ -1,7 +1,12 @@
 package com.ayra.ai.app.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +35,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NetworkCheck
@@ -37,6 +43,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -50,8 +57,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,9 +74,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.ayra.ai.app.audio.AyraAudioSynthesizer
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
 import com.ayra.ai.app.data.StorageHelper
@@ -105,11 +116,15 @@ fun DiagnosticsToolsScreen(
     val advancedSecurityUi by AyraPreferences.advancedSecurityUiFlow.collectAsStateWithLifecycle(
         initialValue = AyraPreferences.isAdvancedSecurityUiEnabled(context)
     )
+    var lastHandledNonce by remember { mutableIntStateOf(openFilesNonce) }
     var activeTab by remember {
         mutableStateOf(if (openFilesNonce > 0 || !advancedSecurityUi) ToolsSubTab.WORKSPACE else ToolsSubTab.SECURITY)
     }
     LaunchedEffect(openFilesNonce, advancedSecurityUi) {
-        if (openFilesNonce > 0 || !advancedSecurityUi) {
+        if (openFilesNonce > lastHandledNonce) {
+            lastHandledNonce = openFilesNonce
+            activeTab = ToolsSubTab.WORKSPACE
+        } else if (!advancedSecurityUi) {
             activeTab = ToolsSubTab.WORKSPACE
         }
     }
@@ -360,21 +375,16 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
             scope.launch {
                 val resultMsg = withContext(Dispatchers.IO) {
                     runCatching {
-                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+                        val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                            com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                                stream,
+                                com.ayra.ai.app.data.DocumentParsers.MAX_BACKUP_JSON_BYTES,
+                                "Workspace backup"
+                            ).toString(Charsets.UTF_8)
+                        }.orEmpty()
                         val payload = StorageHelper.importSafeWorkspaceBackupJson(context, raw)
-                        val sessionIdMap = mutableMapOf<Long, Long>()
-                        payload.sessions.forEach { oldSession ->
-                            val newId = db.chatSessionDao().insertSession(oldSession.copy(id = 0L))
-                            sessionIdMap[oldSession.id] = newId
-                        }
-                        payload.messages.forEach { msg ->
-                            val mappedSession = sessionIdMap[msg.sessionId] ?: msg.sessionId
-                            db.chatDao().insertMessage(msg.copy(id = 0L, sessionId = mappedSession))
-                        }
-                        payload.plugins.forEach { plugin ->
-                            db.gitHubPluginDao().upsertPlugin(plugin)
-                        }
-                        "Restored ${payload.sessions.size} sessions, ${payload.messages.size} messages & ${payload.plugins.size} plugins."
+                        val stats = StorageHelper.mergeWorkspaceBackupIntoDatabase(db, payload)
+                        "Restored ${stats.sessionsInserted} new (${stats.sessionsMatched} matched) sessions, ${stats.messagesInserted} messages (${stats.messagesSkipped} duplicates skipped) & ${stats.pluginsUpserted} plugins."
                     }.getOrElse { err ->
                         "Restore failed: ${err.localizedMessage ?: "Invalid JSON"}"
                     }
@@ -630,6 +640,9 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
 
             var previewTextTitle by remember { mutableStateOf<String?>(null) }
             var previewTextBody by remember { mutableStateOf<String?>(null) }
+            var previewHtmlTitle by remember { mutableStateOf<String?>(null) }
+            var previewHtmlBody by remember { mutableStateOf<String?>(null) }
+            var previewAudioArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
             var previewImageArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
             var previewPdfArtifact by remember { mutableStateOf<WorkspaceArtifact?>(null) }
 
@@ -645,6 +658,105 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                     confirmButton = {
                         TextButton(
                             onClick = { previewTextTitle = null; previewTextBody = null },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Close") }
+                    }
+                )
+            }
+
+            if (previewHtmlTitle != null && previewHtmlBody != null) {
+                AlertDialog(
+                    onDismissRequest = { previewHtmlTitle = null; previewHtmlBody = null },
+                    title = { Text(previewHtmlTitle!!, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+                    text = {
+                        WorkspaceSandboxedHtmlPreview(
+                            html = previewHtmlBody!!,
+                            modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(10.dp))
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { previewHtmlTitle = null; previewHtmlBody = null },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) { Text("Close") }
+                    }
+                )
+            }
+
+            previewAudioArtifact?.let { audioArt ->
+                val activeAudioTrack by AyraAudioSynthesizer.activeTrackKeyFlow.collectAsStateWithLifecycle()
+                val audioTrackKey = "workspace_audio_${audioArt.file.absolutePath}"
+                val isAudioPlaying = activeAudioTrack == audioTrackKey
+                DisposableEffect(audioArt.file.absolutePath) {
+                    scope.launch {
+                        val resolvedFile = withContext(Dispatchers.IO) {
+                            runCatching { StorageHelper.prepareShareableFile(context, audioArt.file) }.getOrNull()
+                        }
+                        if (resolvedFile != null) {
+                            AyraAudioSynthesizer.playAudioOrSynth(
+                                localAudioPath = resolvedFile.absolutePath,
+                                context = context,
+                                trackKey = audioTrackKey
+                            )
+                        }
+                    }
+                    onDispose {
+                        if (AyraAudioSynthesizer.activeTrackKeyFlow.value == audioTrackKey) {
+                            AyraAudioSynthesizer.stop()
+                        }
+                    }
+                }
+                AlertDialog(
+                    onDismissRequest = {
+                        AyraAudioSynthesizer.stop()
+                        previewAudioArtifact = null
+                    },
+                    title = { Text(audioArt.name, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = if (isAudioPlaying) "Playing encrypted workspace audio..." else "Audio ready",
+                                    fontSize = 12.5.sp
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    if (isAudioPlaying) {
+                                        AyraAudioSynthesizer.stop()
+                                    } else {
+                                        scope.launch {
+                                            val resolvedFile = withContext(Dispatchers.IO) {
+                                                runCatching { StorageHelper.prepareShareableFile(context, audioArt.file) }.getOrNull()
+                                            }
+                                            if (resolvedFile != null) {
+                                                AyraAudioSynthesizer.playAudioOrSynth(
+                                                    localAudioPath = resolvedFile.absolutePath,
+                                                    context = context,
+                                                    trackKey = audioTrackKey
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Icon(if (isAudioPlaying) Icons.Default.Stop else Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isAudioPlaying) "Stop Audio" else "Play Audio")
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                AyraAudioSynthesizer.stop()
+                                previewAudioArtifact = null
+                            },
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) { Text("Close") }
                     }
@@ -698,7 +810,8 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                     ArtifactFilterCategory.EXPORTS_3D -> artifacts.filter { art ->
                         val lower = art.name.lowercase()
                         lower.contains(".obj") || lower.contains(".zip") || lower.contains(".mp3") || lower.contains(".wav") ||
-                            lower.contains(".m4a") || lower.contains(".mp4") || lower.contains("storyboard") ||
+                            lower.contains(".m4a") || lower.contains(".aac") || lower.contains(".ogg") ||
+                            lower.contains(".mp4") || lower.contains(".html") || lower.contains(".htm") || lower.contains("storyboard") ||
                             art.folder.contains("3d") || art.folder.contains("exports") || art.folder.contains("code_projects") ||
                             art.folder.contains("videos") || art.folder.contains("audio")
                     }
@@ -750,19 +863,46 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                         if (item.file.isFile) {
                             IconButton(
                                 onClick = {
-                                    val lowerName = item.name.lowercase()
-                                    val isImg = lowerName.contains(".png") || lowerName.contains(".jpg") || lowerName.contains(".jpeg") || lowerName.contains(".webp")
-                                    val isPdf = lowerName.contains(".pdf")
-                                    val isText = lowerName.contains(".txt") || lowerName.contains(".md") || lowerName.contains(".json") || lowerName.contains(".csv") || lowerName.contains(".obj")
+                                    val lowerName = item.name.removeSuffix(" 🔒").trim().lowercase()
+                                    val isImg = lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg") || lowerName.endsWith(".webp")
+                                    val isPdf = lowerName.endsWith(".pdf")
+                                    val isHtml = lowerName.endsWith(".html") || lowerName.endsWith(".htm")
+                                    val isAudio = lowerName.endsWith(".wav") || lowerName.endsWith(".m4a") || lowerName.endsWith(".mp3") || lowerName.endsWith(".aac") || lowerName.endsWith(".ogg")
+                                    val isText = lowerName.endsWith(".txt") || lowerName.endsWith(".md") || lowerName.endsWith(".json") || lowerName.endsWith(".csv") || lowerName.endsWith(".obj")
                                     when {
                                         isImg -> previewImageArtifact = item
                                         isPdf -> previewPdfArtifact = item
+                                        isAudio -> previewAudioArtifact = item
+                                        isHtml -> {
+                                            scope.launch {
+                                                val html = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        StorageHelper.openReadableAttachmentStream(context, item.file.absolutePath)
+                                                            ?.use { stream ->
+                                                                com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                                                                    stream,
+                                                                    512 * 1024,
+                                                                    item.name
+                                                                ).toString(Charsets.UTF_8)
+                                                            }
+                                                    }.getOrNull()
+                                                }.orEmpty().ifBlank { "<html><body><p>Empty HTML artifact</p></body></html>" }
+                                                previewHtmlTitle = item.name
+                                                previewHtmlBody = html
+                                            }
+                                        }
                                         isText -> {
                                             scope.launch {
                                                 val txt = withContext(Dispatchers.IO) {
                                                     runCatching {
                                                         StorageHelper.openReadableAttachmentStream(context, item.file.absolutePath)
-                                                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                                            ?.use { stream ->
+                                                                com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                                                                    stream,
+                                                                    512 * 1024,
+                                                                    item.name
+                                                                ).toString(Charsets.UTF_8)
+                                                            }
                                                     }.getOrNull()
                                                 }.orEmpty().ifBlank { "(Empty or unreadable file)" }
                                                 previewTextTitle = item.name
@@ -774,10 +914,10 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
                                                 val viewFile = StorageHelper.prepareShareableFile(context, item.file)
                                                 val uri = FileProvider.getUriForFile(context, "com.ayra.ai.app.fileprovider", viewFile)
                                                 val mime = when {
-                                                    lowerName.contains(".pdf") -> "application/pdf"
-                                                    lowerName.contains(".docx") -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                                    lowerName.contains(".doc") -> "application/msword"
-                                                    lowerName.contains(".mp4") -> "video/mp4"
+                                                    lowerName.endsWith(".pdf") -> "application/pdf"
+                                                    lowerName.endsWith(".docx") -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                                    lowerName.endsWith(".doc") -> "application/msword"
+                                                    lowerName.endsWith(".mp4") -> "video/mp4"
                                                     else -> "*/*"
                                                 }
                                                 val openIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -838,3 +978,51 @@ internal fun WorkspaceAndBackupPanel(context: android.content.Context) {
         }
     }
 }
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WorkspaceSandboxedHtmlPreview(
+    html: String,
+    modifier: Modifier = Modifier
+) {
+    val cspMeta = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;\">"
+    val wrappedHtml = remember(html) {
+        if (html.contains("Content-Security-Policy", ignoreCase = true)) html
+        else if (html.contains("<head>", ignoreCase = true)) {
+            html.replaceFirst("<head>", "<head>$cspMeta", ignoreCase = true)
+        } else {
+            "<!DOCTYPE html><html><head>$cspMeta</head><body>$html</body></html>"
+        }
+    }
+    AndroidView(
+        factory = { ctx ->
+            WebView(ctx).apply {
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = false
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    blockNetworkLoads = true
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    @Suppress("DEPRECATION")
+                    allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    allowUniversalAccessFromFileURLs = false
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                    @Suppress("DEPRECATION")
+                    override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean = true
+                }
+                setBackgroundColor(0xFF040711.toInt())
+                loadDataWithBaseURL("https://local.ayra.render", wrappedHtml, "text/html", "UTF-8", null)
+            }
+        },
+        onRelease = { webView ->
+            webView.stopLoading()
+            webView.destroy()
+        },
+        modifier = modifier
+    )
+}
+

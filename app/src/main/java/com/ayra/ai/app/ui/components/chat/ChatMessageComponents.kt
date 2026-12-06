@@ -272,30 +272,30 @@ internal fun GlassMessageBubble(
                     ) {
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onCopy() }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy question", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy question", tint = TextSecondary, modifier = Modifier.size(16.dp))
                         }
                         Box(
                             modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(NeonCyan.copy(alpha = 0.12f))
                                 .clickable { onEdit(message.content) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
                                 .testTag("edit_question_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit Question", tint = NeonCyan, modifier = Modifier.size(12.dp))
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Question", tint = NeonCyan, modifier = Modifier.size(14.dp))
                                 Text(
                                     text = "Edit",
                                     color = NeonCyan,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -305,14 +305,14 @@ internal fun GlassMessageBubble(
                         if (onDelete != null) {
                             Box(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 40.dp, minHeight = 36.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onDelete() }
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                                     .testTag("delete_user_message_button"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -324,43 +324,43 @@ internal fun GlassMessageBubble(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onCopy() },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onCopy() },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextSecondary, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextSecondary, modifier = Modifier.size(16.dp))
                         }
                         Box(
-                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onSpeak() },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onSpeak() },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Listen", tint = NeonCyan, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = "Listen", tint = NeonCyan, modifier = Modifier.size(17.dp))
                         }
                         Box(
-                            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onEdit(message.content) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onEdit(message.content) },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit Note", tint = NeonPurple, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.Edit, contentDescription = "Edit Note", tint = NeonPurple, modifier = Modifier.size(16.dp))
                         }
                         if (onRegenerate != null) {
                             Box(
-                                modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onRegenerate() }.testTag("regenerate_message_button"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onRegenerate() }.testTag("regenerate_message_button"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Regenerate", tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Refresh, contentDescription = "Regenerate", tint = NeonCyan, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (onDelete != null) {
                             Box(
-                                modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.testTag("delete_message_button"),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp)).clickable { onDelete() }.testTag("delete_message_button"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete message", tint = TextSecondary, modifier = Modifier.size(17.dp))
                             }
                         }
                         if (isErrorBubble) {
                             Row(
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0xFF1E293B))
                                     .border(0.8.dp, NeonRose.copy(alpha = 0.65f), RoundedCornerShape(8.dp))

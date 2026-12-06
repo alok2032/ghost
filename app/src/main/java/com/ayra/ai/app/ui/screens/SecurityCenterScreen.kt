@@ -57,6 +57,7 @@ import com.ayra.ai.app.cloud.CloudBackupRecord
 import com.ayra.ai.app.cloud.CloudSessionInfo
 import com.ayra.ai.app.data.AyraPreferences
 import com.ayra.ai.app.data.ChatDatabase
+import com.ayra.ai.app.data.StorageHelper
 import com.ayra.ai.app.security.AyraE2eeEngine
 import com.ayra.ai.app.security.AyraKeyManager
 import com.ayra.ai.app.security.BiometricAuthManager
@@ -212,20 +213,20 @@ fun SecurityCenterScreen(
         if (uri != null && !passphrase.isNullOrBlank()) {
             scope.launch(Dispatchers.IO) {
                 runCatching {
-                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+                    val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                            stream,
+                            com.ayra.ai.app.data.DocumentParsers.MAX_BACKUP_JSON_BYTES,
+                            "Encrypted backup"
+                        ).toString(Charsets.UTF_8)
+                    }.orEmpty()
                     val payload = EncryptedBackupManager.restoreFromEncryptedBackupJson(context, raw, passphrase)
-                    val idMap = mutableMapOf<Long, Long>()
-                    payload.sessions.forEach { s -> idMap[s.id] = db.chatSessionDao().insertSession(s.copy(id = 0L)) }
-                    payload.messages.forEach { m ->
-                        db.chatDao().insertMessage(m.copy(id = 0L, sessionId = idMap[m.sessionId] ?: m.sessionId))
-                    }
-                    payload.plugins.forEach { db.gitHubPluginDao().upsertPlugin(it) }
-                    payload
-                }.onSuccess { payload ->
+                    StorageHelper.mergeWorkspaceBackupIntoDatabase(db, payload)
+                }.onSuccess { stats ->
                     withContext(Dispatchers.Main) {
                         Toast.makeText(
                             context,
-                            "Verified & restored ${payload.sessions.size} sessions, ${payload.messages.size} messages.",
+                            "Verified & restored ${stats.sessionsInserted} new (${stats.sessionsMatched} matched) sessions, ${stats.messagesInserted} messages (${stats.messagesSkipped} duplicates skipped).",
                             Toast.LENGTH_LONG
                         ).show()
                         refreshAllState()
@@ -429,8 +430,8 @@ fun SecurityCenterScreen(
                         }
                     )
                     SecurityToggleItem(
-                        title = "Public Free AI Pool (Opt-In)",
-                        subtitle = "Off by default; uses Pollinations community fallback specialists when enabled (optional key via enter.pollinations.ai)",
+                        title = "Community Free AI Pool",
+                        subtitle = "Active when External Cloud AI is consented; uses Pollinations community fallback specialists (optional key via enter.pollinations.ai)",
                         checked = freePoolConsent,
                         tag = "toggle_free_pool_consent",
                         onCheckedChange = {
@@ -561,14 +562,14 @@ fun SecurityCenterScreen(
                     scope.launch(Dispatchers.IO) {
                         runCatching {
                             val payload = EncryptedBackupManager.restoreFromEncryptedBackupJson(context, record.encryptedPayloadJson, passphrase)
-                            val idMap = mutableMapOf<Long, Long>()
-                            payload.sessions.forEach { s -> idMap[s.id] = db.chatSessionDao().insertSession(s.copy(id = 0L)) }
-                            payload.messages.forEach { m -> db.chatDao().insertMessage(m.copy(id = 0L, sessionId = idMap[m.sessionId] ?: m.sessionId)) }
-                            payload.plugins.forEach { db.gitHubPluginDao().upsertPlugin(it) }
-                            payload
-                        }.onSuccess { payload ->
+                            StorageHelper.mergeWorkspaceBackupIntoDatabase(db, payload)
+                        }.onSuccess { stats ->
                             withContext(Dispatchers.Main) {
-                                Toast.makeText(context, "Restored ${payload.sessions.size} sessions from cloud backup!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(
+                                    context,
+                                    "Restored ${stats.sessionsInserted} new (${stats.sessionsMatched} matched) sessions, ${stats.messagesInserted} messages!",
+                                    Toast.LENGTH_LONG
+                                ).show()
                                 refreshAllState()
                             }
                         }.onFailure { err ->

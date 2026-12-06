@@ -84,7 +84,8 @@ class AyraOrchestrator(private val context: Context) {
                     modelTier = tier,
                     attachedDocumentText = documentText,
                     attachedDocumentName = documentName,
-                    attachedImageBase64 = imageBase64
+                    attachedImageBase64 = imageBase64,
+                    conversationHistory = history
                 )
                 emit(AyraEvent.Complete(pdfResp))
                 return@flow
@@ -113,7 +114,10 @@ class AyraOrchestrator(private val context: Context) {
                     prompt = trimmed,
                     personaMode = persona,
                     modelTier = tier,
-                    attachedImageBase64 = imageBase64
+                    attachedImageBase64 = imageBase64,
+                    attachedDocumentText = documentText,
+                    attachedDocumentName = documentName,
+                    conversationHistory = history
                 )
                 emit(AyraEvent.Complete(imgResp))
                 return@flow
@@ -124,7 +128,10 @@ class AyraOrchestrator(private val context: Context) {
                     prompt = trimmed,
                     personaMode = persona,
                     modelTier = tier,
-                    attachedImageBase64 = imageBase64
+                    attachedImageBase64 = imageBase64,
+                    attachedDocumentText = documentText,
+                    attachedDocumentName = documentName,
+                    conversationHistory = history
                 )
                 emit(AyraEvent.Complete(vidResp))
                 return@flow
@@ -134,7 +141,11 @@ class AyraOrchestrator(private val context: Context) {
                 val songResp = unifiedAiEngine.generateUnifiedResponse(
                     prompt = trimmed,
                     personaMode = persona,
-                    modelTier = tier
+                    modelTier = tier,
+                    attachedImageBase64 = imageBase64,
+                    attachedDocumentText = documentText,
+                    attachedDocumentName = documentName,
+                    conversationHistory = history
                 )
                 emit(AyraEvent.Complete(songResp))
                 return@flow
@@ -144,7 +155,11 @@ class AyraOrchestrator(private val context: Context) {
                 val modelResp = unifiedAiEngine.generateUnifiedResponse(
                     prompt = trimmed,
                     personaMode = persona,
-                    modelTier = tier
+                    modelTier = tier,
+                    attachedImageBase64 = imageBase64,
+                    attachedDocumentText = documentText,
+                    attachedDocumentName = documentName,
+                    conversationHistory = history
                 )
                 emit(AyraEvent.Complete(modelResp))
                 return@flow

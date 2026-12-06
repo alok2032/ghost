@@ -221,7 +221,11 @@ internal object ChatScreenMediaHelper {
         if (!attachedUriStr.isNullOrBlank()) {
             return runCatching {
                 val rawBytes = StorageHelper.openReadableAttachmentStream(context, attachedUriStr)?.use { stream ->
-                    stream.readBytes()
+                    com.ayra.ai.app.data.DocumentParsers.readBoundedStream(
+                        stream,
+                        25 * 1024 * 1024,
+                        "Attachment image"
+                    )
                 } ?: return@runCatching null
                 val compressed = compressImageBytesForVision(rawBytes)
                 android.util.Base64.encodeToString(compressed, android.util.Base64.NO_WRAP)

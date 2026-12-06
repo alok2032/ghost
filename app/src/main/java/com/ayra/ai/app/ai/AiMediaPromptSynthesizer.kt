@@ -3,6 +3,7 @@ package com.ayra.ai.app.ai
 import android.content.Context
 import android.graphics.BitmapFactory
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
+import com.ayra.ai.app.data.ChatMessage
 import com.ayra.ai.app.security.NetworkSecurityHelper
 import com.ayra.ai.app.security.NetworkSecurityHelper.readBounded
 import com.ayra.ai.app.security.UrlValidationResult
@@ -94,18 +95,177 @@ object AiMediaPromptSynthesizer {
         "জলপ্রপাত" to "powerful crystal turquoise waterfall cascading over mossy cliffs"
     )
 
+    internal fun isReferentialFollowUpPrompt(prompt: String): Boolean {
+        val lower = prompt.lowercase(Locale.ROOT).trim()
+        val referentialEn = Regex(
+            """\b(that|this|it|them|those|these|above|previous|earlier|before|same|aforementioned|described)\b"""
+        )
+        val referentialBnLatin = Regex(
+            """\b(eta|ota|sheta|setar|etar|otar|age|ager|ei|oi|sei)\b"""
+        )
+        if (referentialEn.containsMatchIn(lower) || referentialBnLatin.containsMatchIn(lower)) {
+            return true
+        }
+        if (Regex("(এটা|ওটা|সেটা|এটার|ওটার|সেটার|আগে|আগের|উপরের|এইটা|ওইটা)").containsMatchIn(prompt)) {
+            return true
+        }
+        val stripped = extractCleanSubjectOrNull(prompt)
+        if (stripped.isBlank()) return true
+        val remainingWords = stripped
+            .replace(Regex("(?i)\\b(a|an|the|of|on|for|about|in|with|like|from|please|now|ekta|akta|niye|diye)\\b"), " ")
+            .trim()
+            .split(Regex("\\s+"))
+            .filter { it.length > 1 }
+        return remainingWords.size <= 1
+    }
+
+    internal fun formatConversationAndDocContext(
+        conversationHistory: List<ChatMessage>,
+        attachedDocumentText: String?,
+        attachedDocumentName: String?,
+        maxMessages: Int = 6,
+        maxChars: Int = 1800
+    ): String {
+        val sections = mutableListOf<String>()
+        val recent = conversationHistory
+            .asSequence()
+            .filter { msg ->
+                val t = msg.content.trim()
+                t.isNotBlank() && !t.startsWith("⚠️")
+            }
+            .toList()
+            .takeLast(maxMessages)
+        if (recent.isNotEmpty()) {
+            val chatBlock = recent.joinToString("\n") { msg ->
+                val roleLabel = if (msg.role.equals("user", ignoreCase = true)) "User" else "Assistant"
+                val cleanMsg = msg.content
+                    .replace(Regex("```[\\s\\S]*?```"), "[code]")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                    .take(360)
+                "$roleLabel: $cleanMsg"
+            }
+            sections.add("Recent Conversation:\n$chatBlock")
+        }
+        if (!attachedDocumentText.isNullOrBlank()) {
+            val docLabel = attachedDocumentName?.takeIf { it.isNotBlank() } ?: "Document"
+            sections.add("Attached Document ($docLabel):\n${attachedDocumentText.trim().take(900)}")
+        }
+        return sections.joinToString("\n\n").take(maxChars)
+    }
+
+    internal fun extractLatestSubstantiveTopic(
+        conversationHistory: List<ChatMessage>,
+        attachedDocumentText: String? = null
+    ): String {
+        val candidates = conversationHistory
+            .asReversed()
+            .asSequence()
+            .map { it.content.trim() }
+            .filter { txt ->
+                txt.length >= 6 &&
+                    !txt.startsWith("⚠️") &&
+                    !isReferentialOnlyBoilerplate(txt)
+            }
+            .toList()
+
+        val chosen = candidates.firstOrNull { msg ->
+            val words = msg.split(Regex("\\s+")).count { it.length > 2 }
+            words >= 3
+        } ?: candidates.firstOrNull()
+
+        val fromHistory = chosen
+            ?.replace(Regex("[#*_`>]+"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.take(220)
+            .orEmpty()
+
+        if (fromHistory.isNotBlank()) return fromHistory
+
+        return attachedDocumentText
+            ?.replace(Regex("===+.*?===+"), " ")
+            ?.replace(Regex("[#*_`>]+"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.take(220)
+            .orEmpty()
+    }
+
+    private fun isReferentialOnlyBoilerplate(text: String): Boolean {
+        val stripped = extractCleanSubjectOrNull(text)
+        if (stripped.isBlank()) return false
+        val cleanedWords = stripped.split(Regex("\\s+")).filter { it.length > 2 }
+        return cleanedWords.size <= 2 && isReferentialFollowUpPrompt(text)
+    }
+
+    @JvmOverloads
+    internal fun resolveContextAwarePrompt(
+        rawPrompt: String,
+        type: String = "IMAGE",
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
+    ): String {
+        val hasContext = conversationHistory.isNotEmpty() || !attachedDocumentText.isNullOrBlank()
+        if (!hasContext) return rawPrompt
+        val topic = extractLatestSubstantiveTopic(conversationHistory, attachedDocumentText)
+        if (topic.isBlank()) return rawPrompt
+
+        val cleanDirect = extractCleanSubjectOrNull(rawPrompt)
+        return if (isReferentialFollowUpPrompt(rawPrompt) || cleanDirect.isBlank()) {
+            if (cleanDirect.isBlank()) {
+                topic
+            } else {
+                val nonFillerTokens = cleanDirect
+                    .replace(
+                        Regex(
+                            """(?i)\b(that|this|it|them|those|these|above|previous|earlier|before|same|from|like|about|for|of|the|a|an|based|on|make|now|please|eta|ota|sheta|setar|etar|otar|age|ager|ei|oi|niye|ekta|akta)\b"""
+                        ),
+                        " "
+                    )
+                    .replace(Regex("(এটা|ওটা|সেটা|এটার|ওটার|সেটার|আগে|আগের|উপরের|এইটা|ওইটা|নিয়ে|বানাও|ছবি|ভিডিও|গান|মডেল|দাও|করো)"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (nonFillerTokens.isBlank()) topic else "$topic — $nonFillerTokens"
+            }
+        } else {
+            rawPrompt
+        }
+    }
+
     /**
      * Translates and refines any user prompt into a high-fidelity Flux English prompt with <1ms repeat caching.
      */
-    fun synthesizeVisualPrompt(rawPrompt: String, type: String = "IMAGE", context: android.content.Context? = null): Pair<String, String> {
-        val cleanSubject = extractCleanSubject(rawPrompt)
+    @JvmOverloads
+    fun synthesizeVisualPrompt(
+        rawPrompt: String,
+        type: String = "IMAGE",
+        context: android.content.Context? = null,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
+    ): Pair<String, String> {
+        val hasExternalContext = conversationHistory.isNotEmpty() || !attachedDocumentText.isNullOrBlank()
+        val resolvedInput = resolveContextAwarePrompt(
+            rawPrompt = rawPrompt,
+            type = type,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val cleanSubject = extractCleanSubject(resolvedInput)
         val cacheKey = "${type.uppercase(Locale.ROOT)}:${cleanSubject.lowercase(Locale.ROOT)}"
-        promptCache[cacheKey]?.let { return it }
+        if (!hasExternalContext) {
+            promptCache[cacheKey]?.let { return it }
+        }
 
         fun cacheAndReturn(expanded: String): Pair<String, String> {
             val pair = Pair(cleanSubject, expanded)
-            if (promptCache.size >= MAX_PROMPT_CACHE) promptCache.clear()
-            promptCache[cacheKey] = pair
+            if (!hasExternalContext) {
+                if (promptCache.size >= MAX_PROMPT_CACHE) promptCache.clear()
+                promptCache[cacheKey] = pair
+            }
             return pair
         }
 
@@ -113,17 +273,26 @@ object AiMediaPromptSynthesizer {
             !com.ayra.ai.app.data.AyraPreferences.isLocalOnlyAiModeEnabled(context) &&
             com.ayra.ai.app.data.AyraPreferences.hasExternalAiConsent(context)
 
+        val contextBlock = if (hasExternalContext) {
+            formatConversationAndDocContext(conversationHistory, attachedDocumentText, attachedDocumentName)
+        } else ""
+        val expanderInput = if (contextBlock.isNotBlank()) {
+            "$contextBlock\n\nUser visual request: $rawPrompt\nResolved subject: $cleanSubject"
+        } else {
+            cleanSubject
+        }
+
         if (canUseExternal) {
             val geminiKey = com.ayra.ai.app.data.AyraPreferences.getEffectiveGeminiKey(context)
             if (geminiKey.isNotBlank()) {
-                val expanded = expandViaGemini(cleanSubject, geminiKey, type)
+                val expanded = expandViaGemini(expanderInput, geminiKey, type)
                 if (expanded.isNotBlank()) {
                     return cacheAndReturn(expanded)
                 }
             }
 
             // Fast OpenAI-compatible expansion fallback (NVIDIA NIM, Groq, Cerebras, OpenRouter)
-            val expandedFast = expandViaFastOpenAiProviders(cleanSubject, context, type)
+            val expandedFast = expandViaFastOpenAiProviders(expanderInput, context, type)
             if (expandedFast.isNotBlank()) {
                 return cacheAndReturn(expandedFast)
             }
@@ -171,9 +340,19 @@ object AiMediaPromptSynthesizer {
         prompt: String,
         seed: Long = (100000..999999).random().toLong(),
         context: android.content.Context? = null,
-        aspectRatio: String = "16:9"
+        aspectRatio: String = "16:9",
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): JSONObject {
-        val (cleanSubject, expandedPrompt) = synthesizeVisualPrompt(prompt, "VIDEO", context)
+        val (cleanSubject, expandedPrompt) = synthesizeVisualPrompt(
+            rawPrompt = prompt,
+            type = "VIDEO",
+            context = context,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
         val isPortrait = aspectRatio.trim() == "9:16"
         val width = if (isPortrait) 576 else 1024
         val height = if (isPortrait) 1024 else 576
@@ -203,19 +382,19 @@ object AiMediaPromptSynthesizer {
         }
     }
 
-    private fun extractCleanSubject(prompt: String): String {
-        var clean = prompt
+    private fun extractCleanSubjectOrNull(prompt: String): String {
+        return prompt
             .replace(Regex("(?i)^(please\\s+)?(can\\s+you\\s+)?(make|create|generate|draw|paint|render|show\\s+me|give\\s+me)\\s*(a|an|the)?\\s*"), "")
             .replace(Regex("(?i)^(photo|image|picture|pic|wallpaper|video|animation|clip|chobi|ছবি|ফটো|পিক|ভিডিও)\\s*(of|about|for|er|এর)?\\s*"), "")
             .replace(Regex("(?i)(photo|image|picture|pic|video|animation|chobi|ছবি|ফটো|পিক|ভিডিও)\\s*(banao|toiri\\s+koro|akho|enke\\s+dao|banai\\s+dao|banie\\s+dao|বানাও|আঁকো|তৈরি\\s+করো|এঁকে\\s+দাও|বানিয়ে\\s+দাও)"), "")
             .replace(Regex("(?i)^(ekta|akta|একটি|একটা|একটি\\s+সুন্দর|একটা\\s+সুন্দর)\\s*"), "")
             .replace(Regex("^(ছবি:|ফটো:|পিক:|ভিডিও:|image:|photo:|pic:|video:)"), "")
             .trim()
+    }
 
-        if (clean.isBlank()) {
-            clean = "Stunning futuristic cyberpunk neon city 8k"
-        }
-        return clean
+    private fun extractCleanSubject(prompt: String): String {
+        val clean = extractCleanSubjectOrNull(prompt)
+        return clean.ifBlank { "Stunning futuristic cyberpunk neon city 8k" }
     }
 
     private fun translateBengaliVisualTerms(text: String): String {

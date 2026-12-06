@@ -8,10 +8,15 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -35,7 +40,21 @@ object AyraAudioSynthesizer {
     private var synthJob: Job? = null
     private var activeAudioManager: AudioManager? = null
     private var activeFocusRequest: AudioFocusRequest? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile
+    private var activePlaybackListener: ((Boolean) -> Unit)? = null
+    private val _activeTrackKey = MutableStateFlow<String?>(null)
+    val activeTrackKeyFlow: StateFlow<String?> = _activeTrackKey.asStateFlow()
     private val scope = CoroutineScope(Dispatchers.Default)
+
+    private fun notifyListener(listener: ((Boolean) -> Unit)?, playing: Boolean) {
+        if (listener == null) return
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            listener(playing)
+        } else {
+            mainHandler.post { listener(playing) }
+        }
+    }
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
@@ -114,17 +133,21 @@ object AyraAudioSynthesizer {
         }.getOrNull()
     }
 
+    @JvmOverloads
     fun playAudioOrSynth(
         localAudioPath: String?,
         chordsText: String = "Am - F - C - G",
         bpm: Int = 110,
         context: Context? = null,
+        trackKey: String? = localAudioPath ?: chordsText,
         onPlaybackStateChange: ((Boolean) -> Unit)? = null
     ) {
         val localFile = sanitizeLocalAudioFile(context, localAudioPath)
         if (localFile != null && context != null) {
             stop()
             requestFocus(context)
+            activePlaybackListener = onPlaybackStateChange
+            _activeTrackKey.value = trackKey
             try {
                 val player = MediaPlayer().apply {
                     setAudioAttributes(
@@ -136,35 +159,44 @@ object AyraAudioSynthesizer {
                     setDataSource(localFile.absolutePath)
                     setOnCompletionListener {
                         stop()
-                        onPlaybackStateChange?.invoke(false)
                     }
                     setOnErrorListener { _, _, _ ->
                         stop()
-                        playSynthSong(chordsText, bpm, context, onPlaybackStateChange)
+                        playSynthSong(chordsText, bpm, context, trackKey, onPlaybackStateChange)
                         true
                     }
                     prepare()
                     start()
                 }
                 mediaPlayer = player
-                onPlaybackStateChange?.invoke(true)
+                notifyListener(onPlaybackStateChange, true)
                 return
             } catch (e: Exception) {
                 Log.w(TAG, "MediaPlayer fallback to stereo synth: ${e.message}")
                 stop()
             }
         }
-        playSynthSong(chordsText = chordsText, bpm = bpm, context = context, onPlaybackStateChange = onPlaybackStateChange)
+        playSynthSong(
+            chordsText = chordsText,
+            bpm = bpm,
+            context = context,
+            trackKey = trackKey,
+            onPlaybackStateChange = onPlaybackStateChange
+        )
     }
 
+    @JvmOverloads
     fun playSynthSong(
         chordsText: String = "Am - F - C - G",
         bpm: Int = 110,
         context: Context? = null,
+        trackKey: String? = chordsText,
         onPlaybackStateChange: ((Boolean) -> Unit)? = null
     ) {
         stop()
         requestFocus(context)
+        activePlaybackListener = onPlaybackStateChange
+        _activeTrackKey.value = trackKey
 
         val parsedChords = parseChordProgression(chordsText).ifEmpty { defaultProgression }
         val clampedBpm = bpm.coerceIn(60, 170)
@@ -196,7 +228,7 @@ object AyraAudioSynthesizer {
 
             audioTrack = track
             track.play()
-            onPlaybackStateChange?.invoke(true)
+            notifyListener(onPlaybackStateChange, true)
 
             try {
                 val stepDurationSec = beatDurationSec * 0.5 // eighth notes
@@ -234,9 +266,18 @@ object AyraAudioSynthesizer {
                     track.stop()
                     track.release()
                 }
-                audioTrack = null
-                abandonFocus()
-                onPlaybackStateChange?.invoke(false)
+                if (audioTrack === track) {
+                    audioTrack = null
+                    abandonFocus()
+                    if (_activeTrackKey.value == trackKey) {
+                        _activeTrackKey.value = null
+                    }
+                    val prev = activePlaybackListener
+                    if (prev === onPlaybackStateChange) {
+                        activePlaybackListener = null
+                    }
+                    notifyListener(onPlaybackStateChange, false)
+                }
             }
         }
     }
@@ -259,6 +300,10 @@ object AyraAudioSynthesizer {
         }
         audioTrack = null
         abandonFocus()
+        _activeTrackKey.value = null
+        val prevListener = activePlaybackListener
+        activePlaybackListener = null
+        notifyListener(prevListener, false)
     }
 
     private inline fun renderStereoStepSamples(
@@ -383,7 +428,7 @@ object AyraAudioSynthesizer {
         val beatDurationSec = 60.0 / clampedBpm
         val stepDurationSec = beatDurationSec * 0.5
         val stepSamples = (SAMPLE_RATE * stepDurationSec).toInt().coerceAtLeast(2048)
-        val totalSteps = 24
+        val totalSteps = 48
         val numChannels = 2
         val totalFrames = stepSamples * totalSteps
         val dataByteCount = totalFrames * numChannels * 2

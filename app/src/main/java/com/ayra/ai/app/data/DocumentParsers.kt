@@ -26,8 +26,10 @@ import java.util.zip.ZipInputStream
 object DocumentParsers {
     private const val MAX_PDF_BYTES = 25 * 1024 * 1024
     private const val MAX_ZIP_ENTRY_BYTES = 10 * 1024 * 1024
+    internal const val MAX_TEXT_FILE_BYTES = 10 * 1024 * 1024
+    internal const val MAX_BACKUP_JSON_BYTES = 20 * 1024 * 1024
 
-    private fun readBoundedStream(input: InputStream, maxBytes: Int, label: String): ByteArray {
+    internal fun readBoundedStream(input: InputStream, maxBytes: Int, label: String): ByteArray {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(8192)
         var total = 0
@@ -58,7 +60,9 @@ object DocumentParsers {
                 lower.endsWith(".xlsx") -> context.contentResolver.openInputStream(uri)?.use { extractXlsxText(it, name) }.orEmpty()
                 lower.endsWith(".pptx") -> context.contentResolver.openInputStream(uri)?.use { extractPptxText(it) }.orEmpty()
                 else -> {
-                    val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                    val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        readBoundedStream(stream, MAX_TEXT_FILE_BYTES, name).toString(Charsets.UTF_8)
+                    } ?: ""
                     if (lower.endsWith(".csv") || lower.endsWith(".tsv")) {
                         val stats = DataAnalysisEngine.summarizeTabularText(raw, name)
                         "$stats\n\n### Raw Table Preview\n$raw"
@@ -402,9 +406,10 @@ object DocumentParsers {
         var tempFile: File? = null
         return try {
             tempFile = File(context.cacheDir, "pdf_render_${System.currentTimeMillis()}.pdf")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tempFile).use { output -> input.copyTo(output) }
-            }
+            val pdfBytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                readBoundedStream(input, MAX_PDF_BYTES, "PDF preview")
+            } ?: return null
+            FileOutputStream(tempFile).use { output -> output.write(pdfBytes) }
             val pfd = ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY)
             val renderer = PdfRenderer(pfd)
             if (renderer.pageCount > 0) {
@@ -429,7 +434,8 @@ object DocumentParsers {
                 pfd.close()
                 null
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentParsers", "PDF first-page render skipped: ${e.message}")
             null
         } finally {
             AndroidHardeningHelper.secureWipeFile(tempFile)

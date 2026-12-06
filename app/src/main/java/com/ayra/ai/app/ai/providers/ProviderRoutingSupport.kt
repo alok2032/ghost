@@ -23,16 +23,7 @@ internal object ProviderRoutingSupport {
         return when (routingMode) {
             AiRoutingMode.AUTO -> channels
             AiRoutingMode.PRIVACY_LOCAL -> {
-                val localOnly = channels.filter { it.provider == AiProviderType.LOCAL_OLLAMA }
-                localOnly.ifEmpty {
-                    channels.sortedByDescending { ch ->
-                        when (ch.provider) {
-                            AiProviderType.LOCAL_OLLAMA -> 10
-                            AiProviderType.DEEPSEEK, AiProviderType.OPENROUTER -> 4
-                            else -> 0
-                        }
-                    }
-                }
+                channels.filter { it.provider == AiProviderType.LOCAL_OLLAMA }
             }
             AiRoutingMode.FAST -> channels.sortedByDescending { ch ->
                 var score = if (ch.specialties.contains("fast")) 6 else 0

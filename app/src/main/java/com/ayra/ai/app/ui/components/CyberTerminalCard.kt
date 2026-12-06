@@ -165,6 +165,7 @@ fun CyberTerminalCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("cyber_terminal_card")
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF070B14))
             .border(1.2.dp, NeonGreen.copy(alpha = 0.7f), RoundedCornerShape(16.dp))

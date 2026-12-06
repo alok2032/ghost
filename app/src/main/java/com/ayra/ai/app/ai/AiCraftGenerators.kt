@@ -22,6 +22,7 @@ import com.ayra.ai.app.ai.studios.OpenGenAiResult
 import com.ayra.ai.app.ai.studios.OpenGenerativeAiClient
 import com.ayra.ai.app.ai.studios.OpenMontagePipelineEngine
 import com.ayra.ai.app.data.AyraPreferences
+import com.ayra.ai.app.data.ChatMessage
 import com.ayra.ai.app.data.ExportPaths
 import com.ayra.ai.app.data.StorageHelper
 import com.ayra.ai.app.security.EncryptedVaultStorage
@@ -87,8 +88,18 @@ internal class AiCraftGenerators(
     suspend fun generateVideoCraft(
         prompt: String,
         currentPersona: String,
-        attachedImageBase64: String? = null
+        attachedImageBase64: String? = null,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): AiResponse {
+        val contextualPrompt = AiMediaPromptSynthesizer.resolveContextAwarePrompt(
+            rawPrompt = prompt,
+            type = "VIDEO",
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
         val effectiveAspect = if (
             prompt.contains("9:16") ||
             prompt.contains("portrait", ignoreCase = true) ||
@@ -100,8 +111,14 @@ internal class AiCraftGenerators(
             "16:9"
         }
 
-        val higgsfieldPayload = higgsfieldEngine.synthesizeVideoCraftWithAi(prompt, effectiveAspect)
-        val cleanSubject = extractSubject(prompt, "VIDEO")
+        val higgsfieldPayload = higgsfieldEngine.synthesizeVideoCraftWithAi(
+            prompt = prompt,
+            aspectRatio = effectiveAspect,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val cleanSubject = extractSubject(contextualPrompt, "VIDEO")
         var finalJsonPayload = higgsfieldPayload.jsonPayload
         var modelLabel = "Hyperframes × OpenMontage × Higgsfield Motion Storyboard 🎬"
         var hasRenderedVideo = false
@@ -121,9 +138,12 @@ internal class AiCraftGenerators(
                 context = context,
                 externalAiProviders = externalAiProviders,
                 firebaseAiEngine = firebaseAiEngine,
-                prompt = "$cleanSubject, ${higgsfieldPayload.lighting}, ${higgsfieldPayload.lensType}",
+                prompt = "$contextualPrompt, ${higgsfieldPayload.lighting}, ${higgsfieldPayload.lensType}",
                 type = "VIDEO",
-                attachedImageBase64 = attachedImageBase64
+                attachedImageBase64 = attachedImageBase64,
+                conversationHistory = conversationHistory,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
             )
             refinedVideoPrompt = expandedVid
         }
@@ -162,7 +182,7 @@ internal class AiCraftGenerators(
             val outDir = File(context.filesDir, "generated_images")
             val comfyVid = ComfyUiClient(context = context).generateVideo(
                 baseUrl = comfyUrl,
-                prompt = cleanSubject,
+                prompt = refinedVideoPrompt,
                 outputDir = outDir
             )
             if (comfyVid is ComfyUiResult.VideoSuccess) {
@@ -190,9 +210,12 @@ internal class AiCraftGenerators(
             externalAiProviders = externalAiProviders,
             firebaseAiEngine = firebaseAiEngine
         ).planMontage(
-            prompt = prompt,
+            prompt = contextualPrompt,
             higgsfield = higgsfieldPayload,
-            aspectRatio = effectiveAspect
+            aspectRatio = effectiveAspect,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
         )
 
         if (!hasRenderedVideo && context != null) {
@@ -311,9 +334,12 @@ internal class AiCraftGenerators(
                             externalAiProviders = externalAiProviders,
                             firebaseAiEngine = firebaseAiEngine,
                             cleanSubject = "$cleanSubject — ${shot.title}",
-                            prompt = "$prompt (${shot.subtitle})",
+                            prompt = "$contextualPrompt (${shot.subtitle})",
                             aspectRatio = effectiveAspect,
-                            attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null
+                            attachedImageBase64 = if (shotIdx == 0) attachedImageBase64 else null,
+                            conversationHistory = conversationHistory,
+                            attachedDocumentText = attachedDocumentText,
+                            attachedDocumentName = attachedDocumentName
                         )
                     }
 
@@ -426,7 +452,10 @@ internal class AiCraftGenerators(
     suspend fun generateImageCraft(
         prompt: String,
         currentPersona: String,
-        attachedImageBase64: String? = null
+        attachedImageBase64: String? = null,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): AiResponse {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
@@ -437,7 +466,7 @@ internal class AiCraftGenerators(
             else -> "1:1"
         }
 
-        // 1. Expand prompt smartly FIRST when cloud/Firebase is allowed (Vision-aware on edits + Bengali/Banglish -> detailed photographic English)
+        // 1. Expand prompt smartly FIRST when cloud/Firebase is allowed (Chat/Doc context + Vision-aware edits + Bengali/Banglish -> photographic English)
         val ctx = context
         val isLocalOnly = ctx == null || AyraPreferences.isLocalOnlyAiModeEnabled(ctx)
         val expandedPair = if (ctx != null && !isLocalOnly) {
@@ -447,10 +476,20 @@ internal class AiCraftGenerators(
                 firebaseAiEngine = firebaseAiEngine,
                 prompt = prompt,
                 type = "IMAGE",
-                attachedImageBase64 = attachedImageBase64
+                attachedImageBase64 = attachedImageBase64,
+                conversationHistory = conversationHistory,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
             )
         } else {
-            extractSubject(prompt, "IMAGE") to prompt
+            AiMediaPromptSynthesizer.synthesizeVisualPrompt(
+                rawPrompt = prompt,
+                type = "IMAGE",
+                context = ctx,
+                conversationHistory = conversationHistory,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
         }
         val cleanSubject = expandedPair.first
         val expandedPrompt = expandedPair.second
@@ -678,9 +717,12 @@ internal class AiCraftGenerators(
             externalAiProviders = externalAiProviders,
             firebaseAiEngine = firebaseAiEngine,
             cleanSubject = cleanSubject,
-            prompt = prompt,
+            prompt = expandedPrompt,
             aspectRatio = aspectRatio,
-            attachedImageBase64 = attachedImageBase64
+            attachedImageBase64 = attachedImageBase64,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
         )
         if (svgPng != null) {
             val vectorNote = if (isBengali) {
@@ -757,17 +799,37 @@ internal class AiCraftGenerators(
         }
     }
 
-    suspend fun generateSongCraft(prompt: String, currentPersona: String): AiResponse {
+    suspend fun generateSongCraft(
+        prompt: String,
+        currentPersona: String,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null,
+        attachedImageBase64: String? = null
+    ): AiResponse {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
-        val subject = prompt
+        val resolvedTopic = AiMediaPromptSynthesizer.resolveContextAwarePrompt(
+            rawPrompt = prompt,
+            type = "SONG",
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val subject = resolvedTopic
             .replace(Regex("(?i)^(please\\s+)?(compose|write|make|gaan\\s+banao|গান\\s+বানাও|গান\\s+লিখ|song|music|গান)\\s*(a\\s+song|song|gaan)?\\s*(about|for)?\\s*"), "")
             .trim().ifEmpty { "Original Composition" }
 
         var jsonPayload = ""
         if (hasCloudOrFirebaseAi() && context != null) {
+            val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+                conversationHistory = conversationHistory,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
+            val contextHint = if (contextBlock.isNotBlank()) "\nPrior Conversation / Document Context:\n$contextBlock\n" else ""
             val songPrompt = """
-                Compose an original, soulful song about: "$prompt".
+                Compose an original, soulful song about: "$subject" (original request: "$prompt").$contextHint
                 Language: ${if (isBengali) "Bengali (বাংলা)" else "English"}.
                 Output ONLY valid raw JSON (no markdown fences) with these exact string fields:
                 {"title":"...", "genre":"...", "tempo":"...", "key":"...", "mood":"...", "instruments":"...", "chords":"...", "lyrics":"[Verse 1]\n...\n\n[Chorus]\n...\n\n[Verse 2]\n..."}
@@ -778,7 +840,10 @@ internal class AiCraftGenerators(
                     ChatRequest(
                         prompt = songPrompt,
                         persona = currentPersona,
-                        mode = ProviderPoolMode.FAST
+                        mode = ProviderPoolMode.FAST,
+                        history = conversationHistory,
+                        imageBase64 = attachedImageBase64,
+                        documentText = attachedDocumentText
                     )
                 ).text.trim()
             } catch (e: CancellationException) {
@@ -793,6 +858,7 @@ internal class AiCraftGenerators(
                     firebaseAiEngine.generateTextDetailed(
                         prompt = songPrompt,
                         systemPrompt = "You are Sonic Melodic AI Composer. Respond ONLY with raw valid JSON.",
+                        imageBase64 = attachedImageBase64,
                         enableSearchGrounding = false
                     ).text.trim()
                 } catch (e: CancellationException) {
@@ -932,11 +998,25 @@ internal class AiCraftGenerators(
         } else ""
     }
 
-    suspend fun generate3dModelCraft(prompt: String, currentPersona: String): AiResponse {
+    suspend fun generate3dModelCraft(
+        prompt: String,
+        currentPersona: String,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null,
+        attachedImageBase64: String? = null
+    ): AiResponse {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
-        val lower = prompt.lowercase(Locale.ROOT)
-        val cleanedSubject = prompt
+        val resolvedPrompt = AiMediaPromptSynthesizer.resolveContextAwarePrompt(
+            rawPrompt = prompt,
+            type = "3D",
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val lower = resolvedPrompt.lowercase(Locale.ROOT)
+        val cleanedSubject = resolvedPrompt
             .replace(Regex("(?i)^(please\\s+)?(make|create|generate|build|3d\\s+model|3d\\s+বানাও|3d)\\s*(of|a|an)?\\s*"), "")
             .trim()
         val substantiveWords = cleanedSubject.split(Regex("\\s+")).filter { it.length > 1 && !it.all { ch -> ch.isDigit() } }
@@ -956,8 +1036,14 @@ internal class AiCraftGenerators(
         var usedFallbackPreset = false
 
         if (shouldTryAi3d && context != null && hasCloudOrFirebaseAi()) {
+            val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+                conversationHistory = conversationHistory,
+                attachedDocumentText = attachedDocumentText,
+                attachedDocumentName = attachedDocumentName
+            )
+            val contextHint = if (contextBlock.isNotBlank()) "\nPrior context:\n$contextBlock\n" else ""
             val objPrompt = """
-                Generate a clean, low-poly 3D geometric mesh in Wavefront .OBJ format representing: "$baseTitle".
+                Generate a clean, low-poly 3D geometric mesh in Wavefront .OBJ format representing: "$baseTitle" (request: "$prompt").$contextHint
                 Output ONLY valid `v x y z` vertex lines (12-36 vertices, coordinates in -1.5..1.5) followed by `f i1 i2 i3` (or quad `f i1 i2 i3 i4`) 1-based face lines (at least 6 faces). No markdown, no explanations.
             """.trimIndent()
 
@@ -967,6 +1053,9 @@ internal class AiCraftGenerators(
                         ChatRequest(
                             prompt = objPrompt,
                             mode = ProviderPoolMode.FAST,
+                            history = conversationHistory,
+                            imageBase64 = attachedImageBase64,
+                            documentText = attachedDocumentText,
                             systemPromptOverride = "You are a 3D CAD geometry generator outputting strictly raw Wavefront .OBJ `v` and `f` lines."
                         )
                     ).text
@@ -984,6 +1073,7 @@ internal class AiCraftGenerators(
                         firebaseAiEngine.generateTextDetailed(
                             prompt = objPrompt,
                             systemPrompt = "You are a 3D CAD geometry generator outputting strictly raw Wavefront .OBJ `v` and `f` lines.",
+                            imageBase64 = attachedImageBase64,
                             enableSearchGrounding = false
                         ).text
                     } catch (e: CancellationException) {

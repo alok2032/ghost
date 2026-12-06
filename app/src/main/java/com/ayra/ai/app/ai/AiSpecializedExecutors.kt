@@ -7,6 +7,7 @@ import com.ayra.ai.app.ai.providers.ProviderPool
 import com.ayra.ai.app.ai.providers.ProviderPoolMode
 import com.ayra.ai.app.ai.superpowers.AyraSuperpowersEngine
 import com.ayra.ai.app.data.AyraPreferences
+import com.ayra.ai.app.data.ChatMessage
 import com.ayra.ai.app.data.StorageHelper
 import com.ayra.ai.app.search.TavilySearchEngine
 import com.ayra.ai.app.security.NetworkSecurityHelper.readBounded
@@ -187,15 +188,18 @@ internal class AiSpecializedExecutors(
             )
         }
 
+        val statusLabel = if (context != null &&
+            com.ayra.ai.app.security.NetworkConnectivityManager.canAttemptNetworkRequests(context)
+        ) "Research Notice" else "Offline Status"
         val offlineMsg = if (isBengali) {
-            "⚠️ **ডিপ রিসার্চ এই মুহূর্তে চালানো সম্ভব হয়নি**\n\nইন্টারনেট সংযোগ বিচ্ছিন্ন অথবা কোনো AI প্রোভাইডার সাড়া দিচ্ছে না। অনুগ্রহ করে নেটওয়ার্ক পরীক্ষা করে পুনরায় চেষ্টা করুন।"
+            "⚠️ **ডিপ রিসার্চ এই মুহূর্তে চালানো সম্ভব হয়নি ($statusLabel)**\n\nইন্টারনেট সংযোগ বিচ্ছিন্ন অথবা কোনো AI প্রোভাইডার সাড়া দিচ্ছে না। অনুগ্রহ করে নেটওয়ার্ক পরীক্ষা করে পুনরায় চেষ্টা করুন।"
         } else {
-            "⚠️ **Deep Research Unavailable**\n\nNo internet connection or AI provider is reachable right now. Please verify your network connection and try again."
+            "⚠️ **Deep Research Unavailable ($statusLabel)**\n\nNo AI provider responded or network connection is unavailable right now. Please verify your network or provider settings and try again."
         }
         return AiResponse(
             text = offlineMsg,
             craftType = "RESEARCH",
-            modelUsed = "Offline Status"
+            modelUsed = statusLabel
         )
     }
 
@@ -302,12 +306,20 @@ internal class AiSpecializedExecutors(
         docText: String?,
         docName: String?,
         currentPersona: String,
-        imageBase64: String?
+        imageBase64: String?,
+        conversationHistory: List<ChatMessage> = emptyList()
     ): AiResponse {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
+        val resolvedTopic = AiMediaPromptSynthesizer.resolveContextAwarePrompt(
+            rawPrompt = prompt,
+            type = "PDF",
+            conversationHistory = conversationHistory,
+            attachedDocumentText = docText,
+            attachedDocumentName = docName
+        )
 
-        val cleanTitle = prompt
+        val cleanTitle = resolvedTopic
             .replace(Regex("(?i)^(please\\s+)?(make|create|generate|edit|banao|বানাও|banano|বানানো|পিডিএফ|pdf|a\\s+pdf|new\\s+pdf|convert\\s+to\\s+pdf)\\s*(about|for|on)?\\s*"), "")
             .trim()
             .ifBlank { docName?.substringBeforeLast(".") ?: "Document Report" }
@@ -316,32 +328,46 @@ internal class AiSpecializedExecutors(
         var aiGeneratedBody = ""
         if (hasCloudOrFirebaseAi() && context != null) {
             try {
+                val historyBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+                    conversationHistory = conversationHistory,
+                    attachedDocumentText = null,
+                    attachedDocumentName = null
+                )
+                val historyHint = if (historyBlock.isNotBlank()) "\nPrior Conversation Context:\n$historyBlock\n" else ""
                 val pdfAuthorPrompt = if (!docText.isNullOrBlank()) {
-                    "You are Ayra AI Document Studio. Clean up, structure, and enhance the following document for PDF export with clear headings (# Heading) and concise bullet points in the user's language:\n\nDocument Title: $cleanTitle\nUser Instruction: $prompt\n\nContent:\n${docText.take(25_000)}"
+                    "You are Ayra AI Document Studio. Clean up, structure, and enhance the following document for PDF export with clear headings (# Heading) and concise bullet points in the user's language:\n\nDocument Title: $cleanTitle\nUser Instruction: $prompt$historyHint\n\nContent:\n${docText.take(25_000)}"
                 } else {
-                    "You are Ayra AI Document Studio. Write a thorough, genuinely informative, well-structured document for PDF export on this request. Use markdown headings (# Title, ## Section) and crisp factual sections in the user's language (${if (isBengali) "Bengali (বাংলা)" else "English"}).\nRequest: $prompt"
+                    "You are Ayra AI Document Studio. Write a thorough, genuinely informative, well-structured document for PDF export on this request. Use markdown headings (# Title, ## Section) and crisp factual sections in the user's language (${if (isBengali) "Bengali (বাংলা)" else "English"}).\nRequest: $prompt$historyHint"
                 }
                 val poolRes = ProviderPool(context, externalAiProviders).executeSync(
                     ChatRequest(
                         prompt = pdfAuthorPrompt,
                         persona = "PROFESSIONAL",
                         mode = ProviderPoolMode.BEST,
+                        history = conversationHistory,
                         imageBase64 = imageBase64
                     )
                 )
                 aiGeneratedBody = poolRes.text.trim()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("AiSpecializedExecutors", "PDF authoring fallback: ${e.message}")
+            }
         }
 
         if (context != null && docText.isNullOrBlank() && aiGeneratedBody.isBlank()) {
-            val offlinePdfMsg = if (isBengali) {
-                "⚠️ **PDF কনটেন্ট তৈরি করা যায়নি**\n\nAI প্রোভাইডার বর্তমানে অফলাইন বা অনুপলব্ধ। ইন্টারনেট সংযোগ এবং Settings -> API Keys পরীক্ষা করে আবার চেষ্টা করুন অথবা নিজের ডকুমেন্ট সংযুক্ত করুন।"
+            val statusLabel = if (com.ayra.ai.app.security.NetworkConnectivityManager.canAttemptNetworkRequests(context)) {
+                "PDF Studio Notice"
             } else {
-                "⚠️ **Could Not Generate PDF Content**\n\nAI providers are currently unreachable offline. Check your connection or API keys in Settings and try again, or attach a document to format into PDF."
+                "Offline Status"
             }
-            return AiResponse(text = offlinePdfMsg, modelUsed = "Offline Status")
+            val offlinePdfMsg = if (isBengali) {
+                "⚠️ **PDF কনটেন্ট তৈরি করা যায়নি ($statusLabel)**\n\nসক্রিয় AI প্রোভাইডার সাড়া দেয়নি বা অফলাইন। ইন্টারনেট সংযোগ এবং Settings -> API Keys পরীক্ষা করে আবার চেষ্টা করুন অথবা নিজের ডকুমেন্ট সংযুক্ত করুন।"
+            } else {
+                "⚠️ **Could Not Generate PDF Content ($statusLabel)**\n\nNo active AI provider responded right now. Check your connection or API keys in Settings and try again, or attach a document to format into PDF."
+            }
+            return AiResponse(text = offlinePdfMsg, modelUsed = statusLabel)
         }
 
         val documentBody = when {

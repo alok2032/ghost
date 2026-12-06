@@ -50,6 +50,14 @@ object StorageHelper {
         val plugins: List<InstalledGitHubPlugin>
     )
 
+    data class RestoredBackupCounts(
+        val sessionsInserted: Int,
+        val sessionsMatched: Int,
+        val messagesInserted: Int,
+        val messagesSkipped: Int,
+        val pluginsUpserted: Int
+    )
+
     private val ARTIFACT_FOLDERS = listOf(
         ExportPaths.GENERATED_PDFS,
         ExportPaths.GENERATED_DOCS,
@@ -74,7 +82,9 @@ object StorageHelper {
         return try {
             val rawName = getFileName(context, uri) ?: "${prefix}_${System.currentTimeMillis()}.dat"
             val sanitized = sanitizeFileName(rawName)
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val bytes = context.contentResolver.openInputStream(uri)?.use {
+                DocumentParsers.readBoundedStream(it, 25 * 1024 * 1024, sanitized)
+            } ?: return null
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val vaultFile = EncryptedVaultStorage.storeEncryptedBytes(
                 context = context,
@@ -253,4 +263,9 @@ object StorageHelper {
 
     fun importSafeWorkspaceBackupJson(context: Context, jsonString: String): WorkspaceBackupPayload =
         DocumentExporters.importSafeWorkspaceBackupJson(context, jsonString)
+
+    suspend fun mergeWorkspaceBackupIntoDatabase(
+        db: ChatDatabase,
+        payload: WorkspaceBackupPayload
+    ): RestoredBackupCounts = DocumentExporters.mergeWorkspaceBackupIntoDatabase(db, payload)
 }

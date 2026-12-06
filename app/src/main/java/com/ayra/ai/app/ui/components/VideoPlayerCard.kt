@@ -276,6 +276,8 @@ fun VideoPlayerCard(
     val hasHyperframesPlayer = hyperframesHtml.isNotBlank()
     var videoPlaybackFailed by remember(playableVideoUri) { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(true) }
+    var isVideoBuffering by remember(playableVideoUri) { mutableStateOf(false) }
+    var videoViewRef by remember(playableVideoUri) { mutableStateOf<VideoView?>(null) }
     var currentSeconds by remember { mutableIntStateOf(0) }
     var activeKeyframeIndex by remember(allPlayableFrames) { mutableIntStateOf(0) }
     val activeFrameUrl = remember(allPlayableFrames, activeKeyframeIndex) {
@@ -286,9 +288,18 @@ fun VideoPlayerCard(
         }
     }
 
-    LaunchedEffect(isPlaying, playableVideoUri, hasHyperframesPlayer, durationTotalSeconds, allPlayableFrames.size) {
+    LaunchedEffect(isPlaying, playableVideoUri, videoPlaybackFailed, hasHyperframesPlayer, durationTotalSeconds, allPlayableFrames.size) {
         if (!isPlaying) return@LaunchedEffect
-        if (playableVideoUri != null || hasHyperframesPlayer) {
+        if (playableVideoUri != null && !videoPlaybackFailed) {
+            while (isPlaying && !videoPlaybackFailed) {
+                delay(250L)
+                val vv = videoViewRef
+                if (vv != null && vv.isPlaying) {
+                    isVideoBuffering = false
+                    currentSeconds = (vv.currentPosition / 1000).coerceIn(0, durationTotalSeconds.coerceAtLeast(1))
+                }
+            }
+        } else if (hasHyperframesPlayer) {
             while (isPlaying) {
                 delay(1000L)
                 currentSeconds = (currentSeconds + 1) % (durationTotalSeconds.coerceAtLeast(1) + 1)
@@ -449,23 +460,36 @@ fun VideoPlayerCard(
                     AndroidView(
                         factory = { ctx ->
                             VideoView(ctx).apply {
+                                isVideoBuffering = true
                                 setVideoURI(playableVideoUri)
                                 setOnPreparedListener { mp ->
                                     mp.isLooping = true
+                                    isVideoBuffering = false
                                     val sec = (mp.duration / 1000).coerceAtLeast(1)
                                     durationTotalSeconds = sec
+                                    mp.setOnInfoListener { _, what, _ ->
+                                        when (what) {
+                                            android.media.MediaPlayer.MEDIA_INFO_BUFFERING_START -> isVideoBuffering = true
+                                            android.media.MediaPlayer.MEDIA_INFO_BUFFERING_END,
+                                            android.media.MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START -> isVideoBuffering = false
+                                        }
+                                        false
+                                    }
                                     if (isPlaying) start()
                                 }
                                 setOnErrorListener { _, _, _ ->
+                                    isVideoBuffering = false
                                     videoPlaybackFailed = true
                                     isPlaying = hasHyperframesPlayer || activeFrameUrl.isNotBlank()
                                     true
                                 }
-                            }
+                            }.also { videoViewRef = it }
                         },
                         update = { view ->
+                            videoViewRef = view
                             if (view.tag != playableVideoUri.toString()) {
                                 view.tag = playableVideoUri.toString()
+                                isVideoBuffering = true
                                 view.setVideoURI(playableVideoUri)
                             }
                             if (isPlaying && !view.isPlaying) {
@@ -537,6 +561,19 @@ fun VideoPlayerCard(
                     }
                 }
 
+                if (isVideoBuffering && playableVideoUri != null && !videoPlaybackFailed) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(34.dp),
+                            color = NeonCyan,
+                            strokeWidth = 2.5.dp
+                        )
+                    }
+                }
+
                 if (!isPlaying && !hasHyperframesPlayer) {
                     Box(
                         modifier = Modifier
@@ -567,11 +604,18 @@ fun VideoPlayerCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(if (isPlaying) NeonRose.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f))
+                                .background(
+                                    when {
+                                        isVideoBuffering && playableVideoUri != null && !videoPlaybackFailed -> NeonPurple.copy(alpha = 0.85f)
+                                        isPlaying -> NeonRose.copy(alpha = 0.85f)
+                                        else -> Color.Black.copy(alpha = 0.6f)
+                                    }
+                                )
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = when {
+                                    isVideoBuffering && playableVideoUri != null && !videoPlaybackFailed -> "⏳ BUFFERING"
                                     !isPlaying -> "PAUSED"
                                     playableVideoUri != null -> "▶ MP4 LIVE"
                                     else -> "STORYBOARD"
@@ -670,7 +714,11 @@ fun VideoPlayerCard(
                     if (hasHyperframesPlayer) {
                         Spacer(modifier = Modifier.width(4.dp))
                         IconButton(
-                            onClick = { nextShotTrigger++ },
+                            onClick = {
+                                nextShotTrigger++
+                                val step = (durationTotalSeconds / parsed.shots.size.coerceAtLeast(1)).coerceAtLeast(1)
+                                currentSeconds = (currentSeconds + step) % durationTotalSeconds.coerceAtLeast(1)
+                            },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .size(48.dp)

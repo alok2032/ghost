@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import com.ayra.ai.app.security.EncryptedVaultStorage
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -766,5 +767,94 @@ object DocumentExporters {
         }
 
         return StorageHelper.WorkspaceBackupPayload(sessionsList, messagesList, pluginsList)
+    }
+
+    /**
+     * Merges a restored [StorageHelper.WorkspaceBackupPayload] into [db] idempotently so repeated
+     * backup restores never create duplicate chat sessions or duplicate messages.
+     */
+    suspend fun mergeWorkspaceBackupIntoDatabase(
+        db: ChatDatabase,
+        payload: StorageHelper.WorkspaceBackupPayload
+    ): StorageHelper.RestoredBackupCounts {
+        val existingSessions = db.chatSessionDao().getAllSessionsOnce().toMutableList()
+        val existingMessages = db.chatDao().getAllMessages().first()
+
+        fun sessionKey(title: String, createdAt: Long): String =
+            "${title.trim().lowercase()}|$createdAt"
+
+        fun msgKey(sessionId: Long, timestamp: Long, role: String, content: String): String =
+            "$sessionId|$timestamp|${role.trim().lowercase()}|${content.trim()}"
+
+        val existingSessionByKey = mutableMapOf<String, ChatSession>()
+        existingSessions.forEach { s ->
+            existingSessionByKey.putIfAbsent(sessionKey(s.title, s.createdAt), s)
+        }
+        val existingMsgKeys = existingMessages
+            .mapTo(HashSet(existingMessages.size + payload.messages.size)) { m ->
+                msgKey(m.sessionId, m.timestamp, m.role, m.content)
+            }
+
+        val sessionIdMap = mutableMapOf<Long, Long>()
+        var sessionsInserted = 0
+        var sessionsMatched = 0
+
+        payload.sessions.forEach { restoredSession ->
+            val key = sessionKey(restoredSession.title, restoredSession.createdAt)
+            val match = existingSessionByKey[key]
+            if (match != null) {
+                sessionIdMap[restoredSession.id] = match.id
+                sessionsMatched++
+            } else {
+                val newId = db.chatSessionDao().insertSession(restoredSession.copy(id = 0L))
+                sessionIdMap[restoredSession.id] = newId
+                existingSessionByKey[key] = restoredSession.copy(id = newId)
+                sessionsInserted++
+            }
+        }
+
+        val touchedSessionIds = mutableSetOf<Long>()
+        var messagesInserted = 0
+        var messagesSkipped = 0
+
+        payload.messages.forEach { restoredMsg ->
+            val mappedSessionId = sessionIdMap[restoredMsg.sessionId]
+                ?: existingSessions.firstOrNull { it.id == restoredMsg.sessionId }?.id
+                ?: db.chatSessionDao().getMostRecentSession()?.id
+                ?: db.chatSessionDao().insertSession(
+                    ChatSession(
+                        title = "Restored Chat",
+                        createdAt = restoredMsg.timestamp,
+                        updatedAt = restoredMsg.timestamp
+                    )
+                )
+            val dedupKey = msgKey(mappedSessionId, restoredMsg.timestamp, restoredMsg.role, restoredMsg.content)
+            if (existingMsgKeys.add(dedupKey)) {
+                db.chatDao().insertMessage(restoredMsg.copy(id = 0L, sessionId = mappedSessionId))
+                touchedSessionIds.add(mappedSessionId)
+                messagesInserted++
+            } else {
+                messagesSkipped++
+            }
+        }
+
+        touchedSessionIds.forEach { sid ->
+            val latest = db.chatDao().getRecentMessagesForSession(sid, limit = 1).lastOrNull()
+            val preview = latest?.content?.replace('\n', ' ')?.trim()?.take(110).orEmpty()
+            val updated = latest?.timestamp ?: System.currentTimeMillis()
+            db.chatSessionDao().refreshSessionActivity(sid, preview, updated)
+        }
+
+        payload.plugins.forEach { plugin ->
+            db.gitHubPluginDao().upsertPlugin(plugin)
+        }
+
+        return StorageHelper.RestoredBackupCounts(
+            sessionsInserted = sessionsInserted,
+            sessionsMatched = sessionsMatched,
+            messagesInserted = messagesInserted,
+            messagesSkipped = messagesSkipped,
+            pluginsUpserted = payload.plugins.size
+        )
     }
 }

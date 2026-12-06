@@ -1,12 +1,14 @@
 package com.ayra.ai.app.ai.studios
 
 import android.content.Context
+import com.ayra.ai.app.ai.AiMediaPromptSynthesizer
 import com.ayra.ai.app.ai.FirebaseAiEngine
 import com.ayra.ai.app.ai.higgsfield.HiggsfieldVideoPayload
 import com.ayra.ai.app.ai.providers.ChatRequest
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
 import com.ayra.ai.app.ai.providers.ProviderPool
 import com.ayra.ai.app.ai.providers.ProviderPoolMode
+import com.ayra.ai.app.data.ChatMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,17 +73,28 @@ class OpenMontagePipelineEngine(
     private val firebaseAiEngine: FirebaseAiEngine = FirebaseAiEngine(context)
 ) {
 
+    @JvmOverloads
     suspend fun planMontage(
         prompt: String,
         higgsfield: HiggsfieldVideoPayload,
-        aspectRatio: String = "16:9"
+        aspectRatio: String = "16:9",
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): OpenMontagePlan = withContext(Dispatchers.IO) {
         val cleanSubject = higgsfield.subject.ifBlank { prompt.trim() }
-        val lower = prompt.lowercase()
+        val lower = "$prompt $cleanSubject".lowercase()
         val motifDefault = inferVisualMotif(lower)
         val palette = inferMoodPalette(lower)
 
-        val rawAiJson = fetchAiMontagePlanJson(cleanSubject, aspectRatio, higgsfield)
+        val rawAiJson = fetchAiMontagePlanJson(
+            subject = cleanSubject,
+            aspectRatio = aspectRatio,
+            higgsfield = higgsfield,
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
         val aiShots = parseMontageShots(rawAiJson, motifDefault, palette.first, palette.second)
 
         val finalShots = if (aiShots.size >= 3) {
@@ -120,14 +133,24 @@ class OpenMontagePipelineEngine(
     private suspend fun fetchAiMontagePlanJson(
         subject: String,
         aspectRatio: String,
-        higgsfield: HiggsfieldVideoPayload
+        higgsfield: HiggsfieldVideoPayload,
+        conversationHistory: List<ChatMessage> = emptyList(),
+        attachedDocumentText: String? = null,
+        attachedDocumentName: String? = null
     ): String? {
         val canUseAi = context != null &&
             (FirebaseAiEngine.isAvailable(context) || externalAiProviders.hasAnyConfiguredProvider())
         if (!canUseAi) return null
 
+        val contextBlock = AiMediaPromptSynthesizer.formatConversationAndDocContext(
+            conversationHistory = conversationHistory,
+            attachedDocumentText = attachedDocumentText,
+            attachedDocumentName = attachedDocumentName
+        )
+        val contextSection = if (contextBlock.isNotBlank()) "\nPrior context:\n$contextBlock\n" else ""
+
         val directorPrompt = """
-            Build a 4-shot cinematic video montage production script for: "$subject" ($aspectRatio).
+            Build a 4-shot cinematic video montage production script for: "$subject" ($aspectRatio).$contextSection
             Camera profile: ${higgsfield.cameraMotion} • Optics: ${higgsfield.lensType} • Lighting: ${higgsfield.lighting}.
             Output ONLY raw valid JSON (no markdown fences) with this exact schema:
             {
@@ -174,6 +197,8 @@ class OpenMontagePipelineEngine(
                     ChatRequest(
                         prompt = directorPrompt,
                         mode = ProviderPoolMode.FAST,
+                        history = conversationHistory,
+                        documentText = attachedDocumentText,
                         systemPromptOverride = "You are OpenMontage Director AI. Respond ONLY with valid compact JSON."
                     )
                 ).text
