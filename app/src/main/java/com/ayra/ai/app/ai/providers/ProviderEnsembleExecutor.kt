@@ -54,12 +54,12 @@ internal object ProviderEnsembleExecutor {
         val namesPreview = ensembleChannels.take(4).joinToString(", ") { it.displayName }
         collector.emit(AyraStreamEvent.Thinking("${domain.title} • Live Search & Ensemble ($namesPreview)"))
 
-        val wikiAwaitMs = if (ProviderPool.isTimeSensitiveQuery(request.prompt)) 6_500L else 3_500L
+        val isTimeSensitive = ProviderPool.isTimeSensitiveQuery(request.prompt)
+        val wikiAwaitMs = if (isTimeSensitive) 7_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
             withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""
         val hasFreshNewsOrWeb = ProviderRoutingSupport.hasLiveNewsOrWebGrounding(wikiContext)
-        val isTimeSensitive = ProviderPool.isTimeSensitiveQuery(request.prompt)
         val firebaseSearchGroundingSucceeded = AtomicBoolean(false)
 
         val sysPrompt = ProviderRoutingSupport.resolveSystemPrompt(context, request, domain, wikiContext)
@@ -280,8 +280,10 @@ internal object ProviderEnsembleExecutor {
             else -> "clear, authoritative natural English"
         }
 
+        val nowUtcStr = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'"))
         val synthesisPrompt = buildString {
-            append("You are Ayra AI's Principal Consensus Synthesizer (Current Date: ${java.time.LocalDate.now()}). ${validRankedDrafts.size} specialist AI models independently analyzed the user's request.\n\n")
+            append("You are Ayra AI's Principal Consensus Synthesizer (Current UTC Time: $nowUtcStr). ${validRankedDrafts.size} specialist AI models independently analyzed the user's request.\n\n")
             append("User Query:\n\"$safePrompt\"\n\n")
             if (!request.activePluginContext.isNullOrBlank()) {
                 append("=== INSTALLED ACTIVE GITHUB PLUGINS ===\n")
@@ -290,7 +292,7 @@ internal object ProviderEnsembleExecutor {
             }
             if (wikiContext.isNotBlank()) {
                 append("=== LIVE MULTI-LAYER WIKI & TECHNICAL GROUNDING ===\n")
-                append(wikiContext.take(2200))
+                append(wikiContext.take(if (isTimeSensitive) 5200 else 2200))
                 append("\n\n")
             }
             validRankedDrafts.forEachIndexed { idx, scored ->

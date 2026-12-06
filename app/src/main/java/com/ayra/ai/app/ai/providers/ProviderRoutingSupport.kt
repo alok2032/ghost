@@ -195,9 +195,12 @@ internal object ProviderRoutingSupport {
 
         return buildString {
             append(base)
-            append("\n\n[RUNTIME TEMPORAL ANCHOR]: Current Local Date is ")
-            append(java.time.LocalDate.now().toString())
-            append(". For recent events, breaking news, versions, prices, sports, or current officeholders, strictly prioritize verified facts, dates, and headlines from [LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT] or grounding tools over pretraining memory. Never reply with outdated knowledge-cutoff disclaimers when live context is provided, and cite publication dates/sources cleanly.")
+            val nowLocal = java.time.ZonedDateTime.now()
+            val nowUtc = nowLocal.withZoneSameInstant(java.time.ZoneOffset.UTC)
+            val localStr = nowLocal.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm z"))
+            val utcStr = nowUtc.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'"))
+            append("\n\n[RUNTIME TEMPORAL ANCHOR]: Current Date & Time is $localStr ($utcStr).")
+            append(" For recent events, breaking news (even minutes ago), weather, crypto/FX prices, sports scores, releases, or current officeholders, strictly prioritize verified timestamps, figures, and article excerpts from [LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT] or grounding tools over pretraining memory. Never reply with outdated knowledge-cutoff disclaimers when live context is provided, and cite exact timestamps/sources cleanly.")
             if (!request.specialistDirective.isNullOrBlank()) {
                 append("\n\n")
                 append(request.specialistDirective.take(4000))
@@ -212,7 +215,7 @@ internal object ProviderRoutingSupport {
             }
             if (wikiContext.isNotBlank()) {
                 append("\n\n[LIVE MULTI-LAYER WIKI & TECHNICAL KNOWLEDGE CONTEXT]:\n")
-                append(wikiContext.take(3600))
+                append(wikiContext.take(6400))
             }
             if (!request.ragContext.isNullOrBlank()) {
                 append("\n\n[KNOWLEDGE BASE / VECTOR MEMORY CONTEXT]:\n")
@@ -227,9 +230,13 @@ internal object ProviderRoutingSupport {
 
     fun hasLiveNewsOrWebGrounding(wikiContext: String): Boolean {
         if (wikiContext.isBlank()) return false
-        if (wikiContext.contains("[LIVE NEWS & CURRENT EVENTS", ignoreCase = true) ||
+        if (wikiContext.contains("[LIVE NEWS", ignoreCase = true) ||
             wikiContext.contains("Grounded Web Sources", ignoreCase = true) ||
-            wikiContext.contains("Live Web Search Overview", ignoreCase = true)
+            wikiContext.contains("Live Web Search Overview", ignoreCase = true) ||
+            wikiContext.contains("Bing News Live", ignoreCase = true) ||
+            wikiContext.contains("Live Weather (Open-Meteo)", ignoreCase = true) ||
+            wikiContext.contains("Live Market Rates", ignoreCase = true) ||
+            wikiContext.contains("Live Article Excerpts", ignoreCase = true)
         ) {
             return true
         }

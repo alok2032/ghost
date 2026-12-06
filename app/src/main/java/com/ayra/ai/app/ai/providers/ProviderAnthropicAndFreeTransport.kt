@@ -397,6 +397,15 @@ internal object ProviderAnthropicAndFreeTransport {
         return ""
     }
 
+    private fun resolveVerifiedNimModel(preferredId: String): String {
+        return if (ModelCatalog.isVerifiedOrConfigured(AiProviderType.NVIDIA_NIM, preferredId)) {
+            preferredId
+        } else {
+            ModelCatalog.defaultModelFor(AiProviderType.NVIDIA_NIM)?.id
+                ?: ExternalAiProviders.NVIDIA_LLAMA_MODEL
+        }
+    }
+
     fun getOptimalModelForRoutingMode(
         mode: AiRoutingMode,
         configured: List<AiProviderType>,
@@ -419,7 +428,7 @@ internal object ProviderAnthropicAndFreeTransport {
             configured.contains(AiProviderType.OPENAI) -> Pair(AiProviderType.OPENAI, ExternalAiProviders.OPENAI_DEFAULT_MODEL)
             configured.contains(AiProviderType.DEEPSEEK) -> Pair(AiProviderType.DEEPSEEK, ExternalAiProviders.DEEPSEEK_REASONER_MODEL)
             configured.contains(AiProviderType.SAMBANOVA) -> Pair(AiProviderType.SAMBANOVA, ExternalAiProviders.SAMBANOVA_DEEPSEEK_MODEL)
-            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, ExternalAiProviders.NVIDIA_MUSE_MODEL)
+            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, resolveVerifiedNimModel(ExternalAiProviders.NVIDIA_MUSE_MODEL))
             configured.contains(AiProviderType.GROQ) -> Pair(AiProviderType.GROQ, ExternalAiProviders.GROQ_QWEN_MODEL)
             else -> Pair(AiProviderType.GEMINI, ExternalAiProviders.GEMINI_FLASH_MODEL)
         }
@@ -429,7 +438,7 @@ internal object ProviderAnthropicAndFreeTransport {
             configured.contains(AiProviderType.SAMBANOVA) -> Pair(AiProviderType.SAMBANOVA, ExternalAiProviders.SAMBANOVA_DEEPSEEK_MODEL)
             configured.contains(AiProviderType.GROQ) -> Pair(AiProviderType.GROQ, ExternalAiProviders.GROQ_QWEN_MODEL)
             configured.contains(AiProviderType.CEREBRAS) -> Pair(AiProviderType.CEREBRAS, ExternalAiProviders.CEREBRAS_QWEN_MODEL)
-            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, ExternalAiProviders.NVIDIA_GLM_MODEL)
+            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, resolveVerifiedNimModel(ExternalAiProviders.NVIDIA_GLM_MODEL))
             configured.contains(AiProviderType.OPENAI) -> Pair(AiProviderType.OPENAI, ExternalAiProviders.OPENAI_REASONING_MODEL)
             configured.contains(AiProviderType.PERPLEXITY) -> Pair(AiProviderType.PERPLEXITY, ExternalAiProviders.PERPLEXITY_REASONING_MODEL)
             else -> Pair(AiProviderType.OPENROUTER, ExternalAiProviders.OPENROUTER_QWEN_FREE_MODEL)
@@ -440,7 +449,7 @@ internal object ProviderAnthropicAndFreeTransport {
             configured.contains(AiProviderType.DEEPSEEK) -> Pair(AiProviderType.DEEPSEEK, ExternalAiProviders.DEEPSEEK_CHAT_MODEL)
             configured.contains(AiProviderType.SAMBANOVA) -> Pair(AiProviderType.SAMBANOVA, ExternalAiProviders.SAMBANOVA_DEEPSEEK_MODEL)
             configured.contains(AiProviderType.GEMINI) -> Pair(AiProviderType.GEMINI, ExternalAiProviders.GEMINI_PRO_MODEL)
-            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, ExternalAiProviders.NVIDIA_GLM_MODEL)
+            configured.contains(AiProviderType.NVIDIA_NIM) -> Pair(AiProviderType.NVIDIA_NIM, resolveVerifiedNimModel(ExternalAiProviders.NVIDIA_GLM_MODEL))
             configured.contains(AiProviderType.GROQ) -> Pair(AiProviderType.GROQ, ExternalAiProviders.GROQ_QWEN_MODEL)
             configured.contains(AiProviderType.HUGGINGFACE) -> Pair(AiProviderType.HUGGINGFACE, ExternalAiProviders.HF_QWEN_MODEL)
             configured.contains(AiProviderType.OPENAI) -> Pair(AiProviderType.OPENAI, ExternalAiProviders.OPENAI_DEFAULT_MODEL)

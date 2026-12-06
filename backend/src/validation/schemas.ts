@@ -9,7 +9,7 @@ export const AiMessageSchema = z
 
 export const AiChatRequestSchema = z
   .object({
-    provider: z.enum(["gemini", "openrouter", "nvidia", "groq"]),
+    provider: z.enum(["gemini", "openrouter", "nvidia", "nvidia_nim", "groq"]),
     model: z
       .string()
       .min(2)

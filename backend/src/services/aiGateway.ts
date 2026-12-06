@@ -29,7 +29,7 @@ function estimateMicroUsdForModelTokens(model: string, totalTokens: number): num
     ? 0
     : m.includes("flash-lite") || m.includes("haiku") || m.includes("luna") || m.includes("8b")
       ? 350_000 // ~$0.35 / 1M blended estimate
-      : m.includes("flash") || m.includes("qwen3-32b") || m.includes("3.8-27b") || m.includes("oss-120b")
+      : m.includes("flash") || m.includes("3.8-27b") || m.includes("gemma-4") || m.includes("oss-120b")
         ? 800_000 // ~$0.80 / 1M blended estimate
         : m.includes("pro") || m.includes("opus") || m.includes("astra")
           ? 6_000_000 // ~$6.00 / 1M blended ceiling estimate
@@ -132,12 +132,13 @@ export async function forwardSecureAiRequest(
   circuitBreaker?: ProviderCircuitBreaker,
   ssrfResolver?: (hostname: string) => Promise<Array<{ address: string }>>
 ): Promise<AiGatewayResponse> {
-  circuitBreaker?.assertClosed(payload.provider);
+  const normalizedProvider = payload.provider === "nvidia_nim" ? "nvidia" : payload.provider;
+  circuitBreaker?.assertClosed(normalizedProvider);
   const inputChars = payload.messages.reduce((sum, m) => sum + m.content.length, 0);
   const estInputTokens = Math.max(16, Math.ceil(inputChars / 4));
 
   try {
-    if (payload.provider === "gemini") {
+    if (normalizedProvider === "gemini") {
       if (!config.geminiApiKey) {
         throw new GatewayError(503, "GEMINI_API_KEY is not configured on backend.");
       }
@@ -230,7 +231,7 @@ export async function forwardSecureAiRequest(
     }
 
     const endpointByProvider: Record<
-      Exclude<AiChatRequest["provider"], "gemini">,
+      Exclude<AiChatRequest["provider"], "gemini" | "nvidia_nim">,
       { url: string; apiKey: string }
     > = {
       openrouter: {
@@ -247,7 +248,7 @@ export async function forwardSecureAiRequest(
       },
     };
 
-    const targetSpec = endpointByProvider[payload.provider];
+    const targetSpec = endpointByProvider[normalizedProvider as Exclude<AiChatRequest["provider"], "gemini" | "nvidia_nim">];
     if (!targetSpec.apiKey) {
       throw new GatewayError(
         503,
@@ -305,7 +306,7 @@ export async function forwardSecureAiRequest(
     if (!text) {
       throw new GatewayError(502, "Upstream provider returned empty completion.");
     }
-    circuitBreaker?.recordSuccess(payload.provider);
+    circuitBreaker?.recordSuccess(normalizedProvider);
     const reportedTotal =
       data.usage?.total_tokens ??
       ((data.usage?.prompt_tokens ?? 0) + (data.usage?.completion_tokens ?? 0) || undefined);
@@ -325,10 +326,10 @@ export async function forwardSecureAiRequest(
     };
   } catch (err) {
     if (err instanceof GatewayError && err.statusCode >= 500) {
-      circuitBreaker?.recordFailure(payload.provider, err.message);
+      circuitBreaker?.recordFailure(normalizedProvider, err.message);
     } else if (!(err instanceof GatewayError)) {
       circuitBreaker?.recordFailure(
-        payload.provider,
+        normalizedProvider,
         err instanceof Error ? err.message : "Upstream failure"
       );
     }

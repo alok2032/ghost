@@ -65,13 +65,16 @@ internal object ProviderOpenAiTransport {
     }
 
     private fun supportsMultimodalImageUrl(provider: AiProviderType, model: String): Boolean {
-        if (provider == AiProviderType.OPENAI || provider == AiProviderType.OPENROUTER) return true
-        if (provider == AiProviderType.NVIDIA_NIM) {
-            return model.contains("minimax", ignoreCase = true) ||
-                model.contains("gemma", ignoreCase = true) ||
-                model.contains("vision", ignoreCase = true)
+        val m = model.lowercase()
+        return when (provider) {
+            AiProviderType.OPENAI, AiProviderType.OPENROUTER -> true
+            AiProviderType.NVIDIA_NIM -> m.contains("minimax") || m.contains("gemma") || m.contains("vision")
+            AiProviderType.GROQ -> m.contains("qwen") || m.contains("vision") || m.contains("llama-4") || m.contains("gemma")
+            AiProviderType.XAI -> m.contains("grok") || m.contains("vision")
+            AiProviderType.MISTRAL -> m.contains("pixtral") || m.contains("vision")
+            AiProviderType.LOCAL_OLLAMA -> m.contains("gemma") || m.contains("llava") || m.contains("vision") || m.contains("qwen")
+            else -> false
         }
-        return false
     }
 
     private fun buildOpenAiMessages(provider: AiProviderType, model: String, turns: List<ChatTurn>): JSONArray {

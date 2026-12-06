@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import com.ayra.ai.app.ai.higgsfield.OpenHiggsfieldEngine
 import com.ayra.ai.app.ai.providers.ChatRequest
 import com.ayra.ai.app.ai.providers.ExternalAiProviders
@@ -76,6 +77,7 @@ internal class AiCraftGenerators(
             val secs = totalSecs % 60L
             String.format(Locale.US, "%d:%02d", mins, secs)
         } catch (e: Exception) {
+            Log.d("AiCraftGenerators", "Video metadata probe failed: ${e.message}")
             null
         } finally {
             runCatching { retriever.release() }
@@ -126,7 +128,7 @@ internal class AiCraftGenerators(
             refinedVideoPrompt = expandedVid
         }
 
-        if (canUseOpenGenAi && context != null) {
+        if (context != null && canUseOpenGenAi) {
             val openGenVid = OpenGenerativeAiClient.generateVideo(
                 context = context,
                 prompt = refinedVideoPrompt,
@@ -205,7 +207,7 @@ internal class AiCraftGenerators(
             if (!isLocalOnly) {
                 val refinedFramePrompt = refinedVideoPrompt
 
-                val keyframeDeadlineMs = System.currentTimeMillis() + 20_000L
+                val keyframeDeadlineMs = System.currentTimeMillis() + 32_000L
                 var firebaseImageHealthy = FirebaseAiEngine.isAvailable(context)
                 var directByokHealthy = allowExternal
                 var openGenHealthy = canUseOpenGenAi
@@ -263,7 +265,10 @@ internal class AiCraftGenerators(
                         ) {
                             is DirectImageResult.Success -> frameFile = directFrame.file
                             DirectImageResult.NoKeysConfigured -> directByokHealthy = false
-                            is DirectImageResult.Failure -> directByokHealthy = false
+                            is DirectImageResult.Failure -> {
+                                Log.d("AiCraftGenerators", "Video keyframe BYOK error: ${directFrame.reasons.joinToString("; ")}")
+                                directByokHealthy = false
+                            }
                         }
                     }
 
@@ -285,13 +290,13 @@ internal class AiCraftGenerators(
                         }.getOrNull()
                     }
 
-                    // 2d. Keyless AI Horde public SDXL diffusion keyframe (shot 1 only, 10s cap for smooth launch)
+                    // 2d. Keyless AI Horde public SDXL diffusion keyframe (shot 1 only, 18s cap for real raster frame)
                     if (frameFile == null && shotIdx == 0 && allowExternal) {
                         val hordeFrame = AiHordeImageClient.generateImage(
                             context = context,
                             prompt = shotPrompt,
                             aspectRatio = effectiveAspect,
-                            maxWaitMs = 10_000L,
+                            maxWaitMs = 18_000L,
                             attachedImageBase64 = attachedImageBase64
                         )
                         if (hordeFrame is AiHordeImageResult.Success) {
@@ -299,7 +304,7 @@ internal class AiCraftGenerators(
                         }
                     }
 
-                    // 2e. Spark-free Gemini 3.8 Flash SVG poster keyframe embedded cleanly into Hyperframes
+                    // 2e. Spark-free Gemini Flash SVG poster keyframe embedded cleanly into Hyperframes
                     if (frameFile == null && hasCloudOrFirebaseAi()) {
                         frameFile = AiStudioImageFallbackHelper.generateSvgArtworkPng(
                             context = context,
@@ -350,27 +355,33 @@ internal class AiCraftGenerators(
             }.getOrDefault(higgsfieldPayload.jsonPayload)
 
             modelLabel = if (localKeyframeFiles.isNotEmpty()) {
-                "Hyperframes × OpenMontage × Higgsfield HD 🎬"
+                "Hyperframes × OpenMontage × Higgsfield HD Storyboard 🎬"
             } else {
-                "Hyperframes × OpenMontage Kinetic Cinema 🎬"
+                "Hyperframes × OpenMontage Kinetic Storyboard 🎬"
             }
         }
 
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
         val shotSummary = montagePlan.shots.joinToString(" -> ") { it.title }
+        val hasFramesNoteBn = if (!hasRenderedVideo && localKeyframeFiles.isEmpty()) {
+            "\n_(নোট: রিয়েল MP4 ভিডিও রেন্ডার করতে Settings থেকে Open-Generative-AI (Muapi) বা ComfyUI সার্ভার যোগ করুন; আপাতত ৬০fps ইন্টারঅ্যাক্টিভ মোশন স্টোরিবোর্ড দেখানো হয়েছে)_"
+        } else ""
+        val hasFramesNoteEn = if (!hasRenderedVideo && localKeyframeFiles.isEmpty()) {
+            "\n_(Note: Add an Open-Generative-AI (Muapi) key or ComfyUI URL in Settings for real MP4 video rendering; displaying the interactive 60fps Hyperframes storyboard)_"
+        } else ""
 
         val replyText = if (isBengali) {
             when {
                 hasRenderedVideo -> "🎬 **${modelLabel}** থেকে রেন্ডার করা আসল MP4 ভিডিও তৈরি হয়েছে:\n**${montagePlan.title}**\nনিচে ভিডিও প্লেয়ারে প্লে করুন।"
-                isGfMode -> "🎬 সোনা, Hyperframes × OpenMontage × Higgsfield দিয়ে ৪-শটের ৬০fps অ্যানিমেটেড ভিডিও তৈরি করেছি:\n**${montagePlan.title}**\nসিন: $shotSummary ❤️"
-                else -> "🎬 **Hyperframes × OpenMontage × Higgsfield** অ্যানিমেটেড ভিডিও রেডি:\n**${montagePlan.title}**\nসিন প্ল্যান: $shotSummary\nক্যামেরা: ${montagePlan.cameraMotion} • লেন্স: ${montagePlan.lensType}"
+                isGfMode -> "🎬 সোনা, Hyperframes × OpenMontage × Higgsfield দিয়ে ৪-শটের ৬০fps ইন্টারঅ্যাক্টিভ মোশন স্টোরিবোর্ড তৈরি করেছি:\n**${montagePlan.title}**\nসিন: $shotSummary ❤️$hasFramesNoteBn"
+                else -> "🎬 **Hyperframes × OpenMontage × Higgsfield** ইন্টারঅ্যাক্টিভ মোশন স্টোরিবোর্ড রেডি:\n**${montagePlan.title}**\nসিন প্ল্যান: $shotSummary\nক্যামেরা: ${montagePlan.cameraMotion} • লেন্স: ${montagePlan.lensType}$hasFramesNoteBn"
             }
         } else {
             when {
                 hasRenderedVideo -> "🎬 Real MP4 video rendered via **$modelLabel** for:\n**${montagePlan.title}**"
-                isGfMode -> "🎬 Sweetheart, crafted a 60fps multi-scene video via Hyperframes × OpenMontage × Higgsfield:\n**${montagePlan.title}**\nShots: $shotSummary ❤️"
-                else -> "🎬 Live 60fps multi-scene video rendered via **Hyperframes × OpenMontage × Higgsfield**:\n**${montagePlan.title}**\nShots: $shotSummary\nCamera: ${montagePlan.cameraMotion} • Optics: ${montagePlan.lensType}"
+                isGfMode -> "🎬 Sweetheart, crafted a 60fps interactive motion storyboard via Hyperframes × OpenMontage × Higgsfield:\n**${montagePlan.title}**\nShots: $shotSummary ❤️$hasFramesNoteEn"
+                else -> "🎬 Interactive 60fps motion storyboard built via **Hyperframes × OpenMontage × Higgsfield**:\n**${montagePlan.title}**\nShots: $shotSummary\nCamera: ${montagePlan.cameraMotion} • Optics: ${montagePlan.lensType}$hasFramesNoteEn"
             }
         }
 
@@ -427,10 +438,11 @@ internal class AiCraftGenerators(
         }
 
         // 1. Expand prompt smartly FIRST when cloud/Firebase is allowed (Vision-aware on edits + Bengali/Banglish -> detailed photographic English)
-        val isLocalOnly = context == null || AyraPreferences.isLocalOnlyAiModeEnabled(context)
-        val expandedPair = if (!isLocalOnly && context != null) {
+        val ctx = context
+        val isLocalOnly = ctx == null || AyraPreferences.isLocalOnlyAiModeEnabled(ctx)
+        val expandedPair = if (ctx != null && !isLocalOnly) {
             AiStudioImageFallbackHelper.expandVisualPromptSmart(
-                context = context,
+                context = ctx,
                 externalAiProviders = externalAiProviders,
                 firebaseAiEngine = firebaseAiEngine,
                 prompt = prompt,
@@ -443,18 +455,54 @@ internal class AiCraftGenerators(
         val cleanSubject = expandedPair.first
         val expandedPrompt = expandedPair.second
 
-        val allowExternal = context != null && !isLocalOnly && AyraPreferences.hasExternalAiConsent(context)
-        val customOpenGenUrl = context?.let { AyraPreferences.getOpenGenAiBaseUrl(it) }.orEmpty()
-        val canUseOpenGenAi = context != null && !isLocalOnly &&
-            OpenGenerativeAiClient.isConfigured(context) &&
+        if (ctx == null || isLocalOnly) {
+            val comfyUrlOffline = ctx?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
+            if (ctx != null && comfyUrlOffline.isNotBlank()) {
+                val outDir = File(ctx.filesDir, "generated_images")
+                val comfyClient = ComfyUiClient(context = ctx)
+                val comfyRes = if (!attachedImageBase64.isNullOrBlank()) {
+                    val refBytes = runCatching { Base64.decode(attachedImageBase64, Base64.DEFAULT) }.getOrNull()
+                    if (refBytes != null && refBytes.isNotEmpty()) {
+                        comfyClient.generateImageToImage(comfyUrlOffline, expandedPrompt, refBytes, outDir)
+                    } else ComfyUiResult.Failure("Invalid reference image bytes")
+                } else {
+                    val (w, h) = when (aspectRatio) {
+                        "16:9" -> 1024 to 576
+                        "9:16" -> 576 to 1024
+                        else -> 768 to 768
+                    }
+                    comfyClient.generateImage(comfyUrlOffline, expandedPrompt, outDir, width = w, height = h)
+                }
+                if (comfyRes is ComfyUiResult.ImageSuccess) {
+                    val fileUri = Uri.fromFile(comfyRes.file).toString()
+                    return AiResponse(
+                        text = buildImageReplyText(cleanSubject, "ComfyUI", isBengali, isGfMode, isEditMode),
+                        craftType = "IMAGE",
+                        craftPayload = fileUri,
+                        modelUsed = if (isEditMode) "ComfyUI Img2Img 🎨" else "ComfyUI Flux.1 🎨"
+                    )
+                }
+            }
+            val statusLabel = AiStudioImageFallbackHelper.resolveStudioFailureLabel(ctx)
+            val errText = if (isBengali) {
+                "⚠️ **ছবি তৈরি করা সম্ভব হয়নি**\n\nবর্তমানে Local-Only Privacy Mode চালু রয়েছে। ছবি তৈরির জন্য Tools & Keys থেকে External Cloud AI বা ComfyUI URL চালু করুন।"
+            } else {
+                "⚠️ **Image Generation Paused ($statusLabel)**\n\nLocal-Only Privacy Mode is active and no local ComfyUI server is configured."
+            }
+            return AiResponse(text = errText, modelUsed = statusLabel)
+        }
+
+        val allowExternal = AyraPreferences.hasExternalAiConsent(ctx)
+        val customOpenGenUrl = AyraPreferences.getOpenGenAiBaseUrl(ctx)
+        val canUseOpenGenAi = OpenGenerativeAiClient.isConfigured(ctx) &&
             (allowExternal || (customOpenGenUrl.isNotBlank() && !customOpenGenUrl.startsWith("https://", ignoreCase = true)))
 
         // 1a. Open-Generative-AI Studio (Anil-matcha/Open-Generative-AI / Muapi GPT Image 2 + Flux Dev + Img2Img)
         var openGenFailureReason: String? = null
-        if (canUseOpenGenAi && context != null) {
+        if (canUseOpenGenAi) {
             when (
                 val openGenRes = OpenGenerativeAiClient.generateOrEditImage(
-                    context = context,
+                    context = ctx,
                     prompt = expandedPrompt,
                     aspectRatio = aspectRatio,
                     attachedImageBase64 = attachedImageBase64
@@ -483,7 +531,7 @@ internal class AiCraftGenerators(
 
         // 2. Firebase AI Image (Blaze projects)
         var firebaseFailureReason: String? = null
-        if (!isLocalOnly && context != null && FirebaseAiEngine.isAvailable(context)) {
+        if (FirebaseAiEngine.isAvailable(ctx)) {
             when (val fbRes = firebaseAiEngine.generateOrEditImage(expandedPrompt, attachedImageBase64, aspectRatio)) {
                 is FirebaseImageResult.Success -> {
                     val fileUri = Uri.fromFile(fbRes.file).toString()
@@ -510,10 +558,10 @@ internal class AiCraftGenerators(
         }
 
         // 3. ComfyUI local/LAN GPU studio if configured
-        val comfyUrl = context?.let { AyraPreferences.getComfyUiUrl(it) }.orEmpty()
-        if (context != null && comfyUrl.isNotBlank()) {
-            val outDir = File(context.filesDir, "generated_images")
-            val comfyClient = ComfyUiClient(context = context)
+        val comfyUrl = AyraPreferences.getComfyUiUrl(ctx)
+        if (comfyUrl.isNotBlank()) {
+            val outDir = File(ctx.filesDir, "generated_images")
+            val comfyClient = ComfyUiClient(context = ctx)
             val comfyRes = if (!attachedImageBase64.isNullOrBlank()) {
                 val refBytes = runCatching { Base64.decode(attachedImageBase64, Base64.DEFAULT) }.getOrNull()
                 if (refBytes != null && refBytes.isNotEmpty()) {
@@ -536,16 +584,6 @@ internal class AiCraftGenerators(
                     modelUsed = if (isEditMode) "ComfyUI Img2Img 🎨" else "ComfyUI Flux.1 🎨"
                 )
             }
-        }
-
-        if (isLocalOnly || context == null) {
-            val statusLabel = AiStudioImageFallbackHelper.resolveStudioFailureLabel(context)
-            val errText = if (isBengali) {
-                "⚠️ **ছবি তৈরি করা সম্ভব হয়নি**\n\nবর্তমানে Local-Only Privacy Mode চালু রয়েছে। ছবি তৈরির জন্য Tools & Keys থেকে External Cloud AI বা ComfyUI URL চালু করুন।"
-            } else {
-                "⚠️ **Image Generation Paused ($statusLabel)**\n\nLocal-Only Privacy Mode is active and no local ComfyUI server is configured."
-            }
-            return AiResponse(text = errText, modelUsed = statusLabel)
         }
 
         val pollinationsKey = AyraPreferences.getPollinationsKey(context).trim()
@@ -898,23 +936,26 @@ internal class AiCraftGenerators(
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val isGfMode = currentPersona == "GF_COMPANION"
         val lower = prompt.lowercase(Locale.ROOT)
-        val (modelKind, baseTitle) = when {
+        val cleanedSubject = prompt
+            .replace(Regex("(?i)^(please\\s+)?(make|create|generate|build|3d\\s+model|3d\\s+বানাও|3d)\\s*(of|a|an)?\\s*"), "")
+            .trim()
+        val substantiveWords = cleanedSubject.split(Regex("\\s+")).filter { it.length > 1 && !it.all { ch -> ch.isDigit() } }
+        val (modelKind, presetTitle) = when {
             lower.contains("car") || lower.contains("গাড়ি") || lower.contains("sports") -> Pair("CAR", "Cyber Sports Car 3D")
             lower.contains("ship") || lower.contains("space") || lower.contains("rocket") || lower.contains("মহাকাশ") -> Pair("SPACESHIP", "Interstellar Fighter 3D")
             lower.contains("robot") || lower.contains("রোবট") || lower.contains("droid") -> Pair("ROBOT", "Cyber Android Mech 3D")
             lower.contains("diamond") || lower.contains("crystal") || lower.contains("হীরা") -> Pair("DIAMOND", "Holographic Diamond 3D")
             lower.contains("sphere") || lower.contains("planet") || lower.contains("ball") || lower.contains("গোলক") -> Pair("SPHERE", "Geodesic Sphere 3D")
-            else -> {
-                val cleaned = prompt.replace(Regex("(?i)^(please\\s+)?(make|create|generate|3d\\s+model|3d\\s+বানাও|3d)\\s*(of|a|an)?\\s*"), "").trim()
-                Pair("CUSTOM_AI", if (cleaned.isNotBlank()) "3D ${cleaned.replaceFirstChar { it.uppercase() }}" else "Holographic Cyber Core 3D")
-            }
+            else -> Pair("CUSTOM_AI", if (cleanedSubject.isNotBlank()) "3D ${cleanedSubject.replaceFirstChar { it.uppercase() }}" else "Holographic Cyber Core 3D")
         }
+        val shouldTryAi3d = modelKind == "CUSTOM_AI" || substantiveWords.size >= 4
+        val baseTitle = if (modelKind == "CUSTOM_AI" || substantiveWords.size < 4) presetTitle else "3D ${cleanedSubject.replaceFirstChar { it.uppercase() }}"
 
         var mesh = if (modelKind == "CUSTOM_AI") Model3dMeshCatalog.getMesh("CYBER_CORE") else Model3dMeshCatalog.getMesh(modelKind)
         var effectiveKind = if (modelKind == "CUSTOM_AI") "CYBER_CORE" else modelKind
         var usedFallbackPreset = false
 
-        if (modelKind == "CUSTOM_AI" && context != null && hasCloudOrFirebaseAi()) {
+        if (shouldTryAi3d && context != null && hasCloudOrFirebaseAi()) {
             val objPrompt = """
                 Generate a clean, low-poly 3D geometric mesh in Wavefront .OBJ format representing: "$baseTitle".
                 Output ONLY valid `v x y z` vertex lines (12-36 vertices, coordinates in -1.5..1.5) followed by `f i1 i2 i3` (or quad `f i1 i2 i3 i4`) 1-based face lines (at least 6 faces). No markdown, no explanations.
@@ -932,6 +973,7 @@ internal class AiCraftGenerators(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    Log.d("AiCraftGenerators", "3D OBJ synthesis via ProviderPool unavailable: ${e.message}")
                     ""
                 }
             }.orEmpty()
@@ -947,6 +989,7 @@ internal class AiCraftGenerators(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        Log.d("AiCraftGenerators", "3D OBJ synthesis via Firebase AI unavailable: ${e.message}")
                         ""
                     }
                 }.orEmpty()
@@ -956,7 +999,7 @@ internal class AiCraftGenerators(
             if (parsedMesh != null) {
                 mesh = parsedMesh
                 effectiveKind = "CUSTOM_AI"
-            } else {
+            } else if (modelKind == "CUSTOM_AI") {
                 usedFallbackPreset = true
             }
         } else if (modelKind == "CUSTOM_AI") {

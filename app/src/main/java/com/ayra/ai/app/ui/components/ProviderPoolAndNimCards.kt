@@ -137,7 +137,7 @@ fun FreeAiPoolCard(
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
-                        text = "Global Free AI Pool (Auto-Active) 🌐",
+                        text = "Pollinations AI Pool 🌐",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -146,8 +146,8 @@ fun FreeAiPoolCard(
                             isLocalOnly && freePoolEnabled -> "Enabled, but Local-Only Privacy Mode blocks cloud requests."
                             freePoolEnabled && !hasExternalConsent -> "Paused — enable External Cloud AI Consent above to activate."
                             freePoolEnabled && pollinationsKeyInput.isNotBlank() -> "Active with Pollinations API key ✓ GPT/OSS, Qwen Coder & DeepSeek via gen.pollinations.ai."
-                            freePoolEnabled -> "Active ✓ Pollinations pool ready (optional API key recommended at enter.pollinations.ai for higher quotas)."
-                            else -> "Optional multi-AI fallback endpoints via gen.pollinations.ai when External Cloud AI is active."
+                            freePoolEnabled -> "Enabled — Pollinations API key required (enter.pollinations.ai) to avoid HTTP 401 on gen.pollinations.ai."
+                            else -> "Optional multi-AI fallback endpoints via gen.pollinations.ai when keyed and External Cloud AI is active."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

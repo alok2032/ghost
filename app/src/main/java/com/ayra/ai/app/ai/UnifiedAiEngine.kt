@@ -37,7 +37,7 @@ enum class AiModelTier(
     OMNI_ROUTE(
         id = "omniroute",
         displayName = "OmniRoute Ensemble ⚡👑",
-        providerName = "cheaper-inference/OmniRoute",
+        providerName = "OmniRoute Multi-Model Synthesis",
         speedLabel = "Consensus Synergy ⚡",
         reasoningLabel = "Multi-Model Fusion 👑",
         description = "বিশ্বের সেরা ফলাফল পাওয়ার জন্য সকল মডেলের সম্মিলিত জ্ঞান ও সিনার্জি ভিত্তিক উত্তর",
@@ -55,7 +55,7 @@ enum class AiModelTier(
     GEMINI_PRO(
         id = "gemini_pro",
         displayName = "Gemini 4 Argon Deep Reasoning 🧠",
-        providerName = "Google AI Frontier",
+        providerName = "Google AI / Firebase AI Logic",
         speedLabel = "Deep Reasoning ⏳",
         reasoningLabel = "Chain-of-Thought & Coding 🧠🧠",
         description = "উন্নত ওয়েবসাইট তৈরি, অ্যান্ড্রয়েড অ্যাপ ডেভেলপমেন্ট, জটিল গণিত, বিজ্ঞান ও ডিপ রিসার্চ",
@@ -64,7 +64,7 @@ enum class AiModelTier(
     DEEPSEEK_HARNESS(
         id = "deepseek_harness",
         displayName = "DeepSeek Reasoner (Harness CoT) 🔬",
-        providerName = "deepseek-ai/deepseek-harness",
+        providerName = "DeepSeek / SambaNova / OpenRouter",
         speedLabel = "Thinking Chain ⏳",
         reasoningLabel = "Chain-of-Thought 🧠🧠🧠",
         description = "যৌক্তিক ধাপভিত্তিক বিশ্লেষণ, গাণিতিক প্রমাণ ও স্বয়ংক্রিয় টেস্ট হারনেস যাচাই",
@@ -82,7 +82,7 @@ enum class AiModelTier(
     OPENROUTER_LLAMA(
         id = "llama_3_3",
         displayName = "Llama 3.3 70B Instruct 🌐",
-        providerName = "Meta / OpenRouter",
+        providerName = "Groq / Cerebras / SambaNova / OpenRouter",
         speedLabel = "Fast ⚡",
         reasoningLabel = "Very High 🧠",
         description = "বহুভাষিক সাহিত্য রচনা, অনুবাদ ও গভীর জ্ঞানভিত্তিক কথোপকথন",
@@ -109,7 +109,7 @@ enum class AiModelTier(
     ECC_COGNITIVE(
         id = "ecc",
         displayName = "ECC Enterprise Cognitive 🌐",
-        providerName = "affaan-m/ECC",
+        providerName = "Enterprise Cognitive Context",
         speedLabel = "Cognitive Graph ⚡",
         reasoningLabel = "Context-Memory 🧠",
         description = "কনটেক্সট মেমরি গ্রাফ, ইন্টেন্ট ডিসঅ্যাম্বিগিউয়েশন ও ফ্যাক্টুয়াল গ্রাউন্ডিং",
@@ -118,7 +118,7 @@ enum class AiModelTier(
     OPEN_HIGGSFIELD(
         id = "higgsfield",
         displayName = "Open-Higgsfield-AI Studio 🎬",
-        providerName = "Autom8AI/Open-Higgsfield-AI",
+        providerName = "Cinematic Physics Director",
         speedLabel = "Cinematic Physics 🎥",
         reasoningLabel = "Photometric Optics 🎨",
         description = "সিনেমাটিক ভিডিও জেনারেশন, ক্যামেরা মোশন ডিরেকশন ও অপটিক্যাল ফিজিক্স প্রম্পট ইঞ্জিন",
@@ -127,7 +127,7 @@ enum class AiModelTier(
     SUPERPOWERS(
         id = "superpowers",
         displayName = "Superpowers Agent Engine ⚙️",
-        providerName = "obra/superpowers",
+        providerName = "Structured Engineering Workflow",
         speedLabel = "Multi-Stage Agent 🤖",
         reasoningLabel = "TDD & Code Review 🔬",
         description = "সিস্টেমেটিক ডিবাগিং, টেস্ট ড্রিভেন ডেভেলপমেন্ট ও কোড রিভিউ অডিট গেট",

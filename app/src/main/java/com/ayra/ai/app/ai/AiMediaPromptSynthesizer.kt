@@ -265,7 +265,10 @@ object AiMediaPromptSynthesizer {
                 }
             }
             ""
-        } catch (_: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("MediaSynthesizer", "Gemini prompt expansion unavailable: ${e.message}")
             ""
         }
     }
@@ -355,7 +358,10 @@ object AiMediaPromptSynthesizer {
                 }
             }
             ""
-        } catch (_: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("MediaSynthesizer", "Fast prompt expansion unavailable: ${e.message}")
             ""
         }
     }

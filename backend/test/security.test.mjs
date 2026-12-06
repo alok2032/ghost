@@ -1035,4 +1035,50 @@ test("CORS preflight permits X-Ayra-Device-Id alongside Authorization and X-Fire
   }
 });
 
-
+test("NVIDIA NIM provider slug (nvidia_nim) normalizes cleanly and proxies completions", async () => {
+  const nimApp = createZeroTrustApp({
+    config: {
+      ...testConfig,
+      nvidiaApiKey: "nvapi-test-nim-secret-key",
+    },
+    verifiers: {
+      verifyIdToken: async () => ({ uid: "uid_nim", email: "nim@example.com", role: "user" }),
+      verifyAppCheckToken: async () => undefined,
+    },
+    rateLimitStore: new MemoryRateLimitStore(),
+    ssrfResolver: async () => [{ address: "93.184.216.34" }],
+    fetchFn: async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "NVIDIA NIM Llama 3.3 70B verified" } }],
+          usage: { total_tokens: 28 },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      ),
+  });
+  const srv = await new Promise((resolve) => {
+    const s = nimApp.listen(0, "127.0.0.1", () => resolve(s));
+  });
+  try {
+    const u = `http://127.0.0.1:${srv.address().port}`;
+    const res = await fetch(`${u}/api/v1/ai/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer valid_nim_token_12345",
+        "X-Firebase-AppCheck": "ok",
+      },
+      body: JSON.stringify({
+        provider: "nvidia_nim",
+        model: "meta/llama-3.3-70b-instruct",
+        messages: [{ role: "user", content: "Ping" }],
+      }),
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.provider, "nvidia_nim");
+    assert.equal(json.content, "NVIDIA NIM Llama 3.3 70B verified");
+  } finally {
+    await new Promise((resolve) => srv.close(() => resolve()));
+  }
+});

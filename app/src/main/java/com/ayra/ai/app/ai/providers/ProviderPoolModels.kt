@@ -70,23 +70,33 @@ internal object ProviderPoolQueryClassifier {
         "current", "currently", "current affairs", "recent", "recent developments", "live",
         "breaking", "headline", "headlines", "report", "reports", "trending", "viral",
         "what happened", "score", "match", "election", "stock", "stock market", "share market",
-        "nifty", "sensex", "crypto", "exchange rate", "gold rate", "petrol", "diesel",
+        "nifty", "sensex", "crypto", "exchange rate", "gold rate", "gold price", "silver rate", "petrol", "diesel",
         "war", "budget", "update", "release", "version", "weather", "at present", "present",
-        "right now", "incumbent", "chief minister", "prime minister", "this week", "this month",
+        "right now", "just now", "moments ago", "last hour", "past hour", "real-time", "realtime", "real time",
+        "forecast", "temperature", "rain", "cyclone", "humidity", "aqi", "air quality",
+        "bitcoin", "btc", "ethereum", "eth", "solana", "dogecoin", "usdt", "forex", "dollar rate",
+        "usd to", "inr to", "bdt", "taka rate", "rupee", "euro",
+        "ipl", "wpl", "fifa", "premier league", "champions league", "points table", "cricket score", "live score",
+        "incumbent", "chief minister", "prime minister", "this week", "this month",
         "president", "governor", "minister", "chairman", "winner",
         "standing", "ranking", "who won", "who is", "who are", "champion",
         "ipl score", "latest update", "weather today", "today news", "today's news",
         "ajke", "ajker", "aaj", "aajker", "aajke", "kal", "notun", "khobor", "khabar", "desh bidesher",
-        "ekhon", "samprotik", "taza", "taza khobor", "bortoman", "bortomane",
-        "ei muhurte", "ke ache", "ke holo", "ki holo", "dam koto", "sonar dam", "khela", "abohawa",
+        "ekhon", "ekhoni", "samprotik", "taza", "taza khobor", "bortoman", "bortomane",
+        "ei muhurte", "ei matro", "ektu age", "min age", "minute age", "sec age",
+        "ke ache", "ke holo", "ki holo", "dam koto", "sonar dam", "rupar dam", "dollar rate", "taka rate", "khela", "abohawa",
         "abhi", "kaun hai", "taaza",
         "2025", "2026", "2027",
         "বর্তমান", "এখনকার", "আজ", "আজকে", "আজকের", "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক",
-        "রিপোর্ট", "ঘটনা", "তাজা", "সদ্য", "আবহাওয়া", "আবহাওয়া", "যুদ্ধ", "বাজেট",
-        "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম",
+        "রিপোর্ট", "ঘটনা", "তাজা", "সদ্য", "এইমাত্র", "এখনই", "একটু আগে", "কিছুক্ষণ আগে",
+        "মিনিট আগে", "সেকেন্ড আগে", "আবহাওয়া", "আবহাওয়া", "তাপমাত্রা", "বৃষ্টি", "ঘূর্ণিঝড়", "যুদ্ধ", "বাজেট",
+        "এখন", "লাইভ", "খেলা", "স্কোর", "ম্যাচ", "আপডেট", "নির্বাচন", "সময়", "সময়", "দাম", "দর", "রেট",
+        "বিটকয়েন", "ডলার", "টাকা", "রুপি", "সোনা", "সোনার", "রুপা", "মার্কেট", "শেয়ার বাজার", "শেয়ার বাজার", "পয়েন্ট টেবিল",
         "মুখ্যমন্ত্রী", "প্রধানমন্ত্রী", "কে এখন", "নতুন"
     )
     private val wordNowOrOfficeRegex = Regex("(?i)\\b(now|cm|pm|ceo)\\b")
+    private val subHourTimeRegex = Regex("(?i)\\b\\d+\\s*(sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours)\\s*(ago|back|before|age)\\b")
+    private val bnSubHourRegex = Regex("\\d+\\s*(সেকেন্ড|মিনিট|ঘণ্টা|ঘন্টা)\\s*(আগে|পূর্বে)")
 
     private val casualGreetings = setOf(
         "hi", "hello", "hey", "hii", "hiii", "yo", "salam", "assalamualaikum",
@@ -101,6 +111,7 @@ internal object ProviderPoolQueryClassifier {
     fun isTimeSensitiveQuery(prompt: String): Boolean {
         val lower = prompt.lowercase()
         if (wordNowOrOfficeRegex.containsMatchIn(lower)) return true
+        if (subHourTimeRegex.containsMatchIn(lower) || bnSubHourRegex.containsMatchIn(prompt)) return true
         return timeSensitiveKeywords.any { lower.contains(it) }
     }
 

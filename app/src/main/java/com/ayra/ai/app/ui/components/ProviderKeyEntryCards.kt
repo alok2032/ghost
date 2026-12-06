@@ -152,9 +152,9 @@ fun SingleProviderKeyCard(
 
             OutlinedTextField(
                 value = keyInput,
-                onValueChange = { if (!editsLocked) keyInput = it },
-                readOnly = editsLocked,
-                enabled = !editsLocked,
+                onValueChange = { if (!editsLocked && !isRetired) keyInput = it },
+                readOnly = editsLocked || isRetired,
+                enabled = !editsLocked && !isRetired,
                 modifier = Modifier.fillMaxWidth().testTag("provider_key_input_${provider.id}"),
                 placeholder = {
                     Text(

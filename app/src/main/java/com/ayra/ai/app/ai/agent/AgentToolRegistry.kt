@@ -240,12 +240,13 @@ class DefaultAgentToolRegistry(private val context: Context) : AgentToolRegistry
                     return AgentToolOutput(true, guarded.wrappedUntrustedContent, citations = cites)
                 }
             }
+            val isTimeSensitive = com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(q)
             val wiki = runCatching {
                 AutonomousKnowledgeEngine.queryMultiLayerWikiWithVectorCache(
                     context = context,
                     prompt = q,
                     isBengali = q.any { it in '\u0980'..'\u09FF' },
-                    forceAllLayers = true
+                    forceAllLayers = !isTimeSensitive
                 )
             }.getOrNull()
             val rawFormatted = wiki?.wikiResult?.toFormattedMarkdown().orEmpty()

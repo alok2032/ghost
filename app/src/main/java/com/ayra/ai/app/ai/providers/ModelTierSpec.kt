@@ -220,7 +220,8 @@ enum class ModelTier(
                     SecurityResearchEngine(context).buildSecurityGrounding(prompt)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    android.util.Log.d("ModelTierSpec", "Security grounding skipped: ${e.message}")
                     ""
                 }
                 if (grounding.isNotBlank()) {

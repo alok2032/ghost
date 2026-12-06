@@ -23,9 +23,13 @@ import java.util.concurrent.TimeUnit
  * Delivers real, citation-grounded live search results from across the web.
  * Uses on-device AES-256 encrypted API key.
  */
-class TavilySearchEngine(private val context: Context) {
+class TavilySearchEngine @JvmOverloads constructor(
+    private val context: Context,
+    private val baseUrlOverride: String? = null,
+    private val httpClientOverride: OkHttpClient? = null
+) {
 
-    private val httpClient = com.ayra.ai.app.security.NetworkSecurityHelper.hardenedPooledClient
+    private val httpClient: OkHttpClient = httpClientOverride ?: com.ayra.ai.app.security.NetworkSecurityHelper.hardenedPooledClient
         .newBuilder()
         .connectTimeout(15L, TimeUnit.SECONDS)
         .readTimeout(20L, TimeUnit.SECONDS)
@@ -64,6 +68,8 @@ class TavilySearchEngine(private val context: Context) {
         }
 
         val start = System.currentTimeMillis()
+        val isLiveNews = com.ayra.ai.app.ai.providers.ProviderPool.isTimeSensitiveQuery(query) ||
+            com.ayra.ai.app.ai.AutonomousKnowledgeEngine.isNewsOrEventQuery(query)
 
         val jsonPayload = JSONObject().apply {
             put("api_key", apiKey)
@@ -71,12 +77,18 @@ class TavilySearchEngine(private val context: Context) {
             put("search_depth", searchDepth)
             put("include_answer", true)
             put("max_results", maxResults.coerceIn(1, 10))
+            if (isLiveNews) {
+                put("topic", "news")
+                put("time_range", "day")
+            }
         }
+
+        val searchEndpoint = baseUrlOverride?.trimEnd('/')?.plus("/search") ?: "https://api.tavily.com/search"
 
         val body = try {
             NetworkSecurityHelper.executeWithSafeRetry(maxAttempts = 2) {
                 val request = Request.Builder()
-                    .url("https://api.tavily.com/search")
+                    .url(searchEndpoint)
                     .post(jsonPayload.toString().toRequestBody("application/json".toMediaType()))
                     .header("Accept", "application/json")
                     .build()

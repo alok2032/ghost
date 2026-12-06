@@ -22,7 +22,13 @@ import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
+import java.net.URLDecoder
 import java.net.URLEncoder
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.LinkedHashMap
 import java.util.Locale
 
@@ -193,7 +199,7 @@ object AutonomousKnowledgeEngine {
 
         val newsDeferred = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async ""
-            withTimeoutOrNull(6200L) {
+            withTimeoutOrNull(7200L) {
                 val (combinedNews, _) = fetchLiveNewsAndCurrentEvents(
                     query = cleanPrompt,
                     isBengali = isBengali,
@@ -256,9 +262,9 @@ object AutonomousKnowledgeEngine {
                 val guardedNews = com.ayra.ai.app.security.AiToolSecurityGuard.inspectAndWrapUntrustedData(
                     context = null,
                     sourceLabel = "live_news_multi",
-                    rawContent = newsText.take(2600)
+                    rawContent = newsText.take(4800)
                 ).wrappedUntrustedContent
-                append("### [LIVE NEWS & CURRENT EVENTS — GOOGLE NEWS / GDELT / WIKIMEDIA / HACKERNEWS]\n")
+                append("### [LIVE NEWS, WEATHER, MARKETS & CURRENT EVENTS — GOOGLE / BING / GDELT / OPEN-METEO]\n")
                 append(guardedNews).append("\n\n")
             }
             if (wikiText.isNotBlank()) {
@@ -344,7 +350,8 @@ object AutonomousKnowledgeEngine {
                 vectorRepo.cacheWikiLayerResult(liveResult, if (isBengali) "bn" else "en")
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "Vector cache write skipped: ${e.message}")
                 0
             }
             val hits = vectorRepo.search(cleanPrompt, layerFilter = layerFilter, topK = 6)
@@ -398,7 +405,7 @@ object AutonomousKnowledgeEngine {
 
         val newsDef = async(Dispatchers.IO) {
             if (!wantsLiveNews) return@async Pair("", emptyList<WikiCitation>())
-            withTimeoutOrNull(6200L) {
+            withTimeoutOrNull(7200L) {
                 fetchLiveNewsAndCurrentEvents(cleanPrompt, isBengali, httpClient)
             } ?: Pair("", emptyList())
         }
@@ -495,24 +502,58 @@ object AutonomousKnowledgeEngine {
         val cues = listOf(
             "news", "headline", "headlines", "breaking", "live", "today", "today's", "latest", "recent",
             "report", "reports", "current affairs", "trending", "viral", "what happened",
+            "just now", "moments ago", "minute ago", "minutes ago", "min age", "minute age",
             "update", "release", "election", "score", "match", "price", "crypto", "stock", "share market",
             "nifty", "sensex", "gold rate", "petrol", "diesel", "war", "budget",
-            "hacker news", "tech news", "world news", "weather", "cricket", "football",
-            "bitcoin", "gold price", "khobor", "khabar", "ajke", "ajker", "aaj", "aajker",
+            "hacker news", "tech news", "world news", "weather", "forecast", "temperature", "rain", "aqi",
+            "cricket", "football", "ipl", "points table",
+            "bitcoin", "ethereum", "solana", "exchange rate", "forex", "dollar", "taka", "rupee",
+            "gold price", "khobor", "khabar", "ajke", "ajker", "aaj", "aajker", "ei matro", "ektu age",
             "samprotik", "bortoman", "bortomane", "taza", "desh bidesher", "abohawa", "ki holo", "sonar dam",
-            "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক", "আজকের", "আজকে", "আজ", "খেলা", "স্কোর", "আপডেট", "দাম",
-            "রিপোর্ট", "ঘটনা", "তাজা", "সদ্য", "আবহাওয়া", "আবহাওয়া", "যুদ্ধ", "বাজেট"
+            "খবর", "সংবাদ", "সর্বশেষ", "সাম্প্রতিক", "আজকের", "আজকে", "আজ", "এইমাত্র", "এখনই", "একটু আগে",
+            "মিনিট আগে", "খেলা", "স্কোর", "আপডেট", "দাম", "দর", "রেট", "বিটকয়েন", "ডলার", "টাকা",
+            "রিপোর্ট", "ঘটনা", "তাজা", "সদ্য", "আবহাওয়া", "আবহাওয়া", "তাপমাত্রা", "বৃষ্টি", "যুদ্ধ", "বাজেট"
+        )
+        return cues.any { lower.contains(it) } || isWeatherQuery(prompt) || isMarketOrRateQuery(prompt)
+    }
+
+    internal fun isWeatherQuery(prompt: String): Boolean {
+        val lower = prompt.lowercase(Locale.ROOT)
+        val cues = listOf(
+            "weather", "forecast", "temperature", "rain", "humidity", "wind speed", "cyclone", "storm",
+            "aqi", "air quality", "abohawa", "brishti", "tapmatra",
+            "আবহাওয়া", "আবহাওয়া", "তাপমাত্রা", "বৃষ্টি", "ঝড়", "ঘূর্ণিঝড়", "বাতাস"
         )
         return cues.any { lower.contains(it) }
+    }
+
+    internal fun isMarketOrRateQuery(prompt: String): Boolean {
+        val lower = prompt.lowercase(Locale.ROOT)
+        val cryptoOrFxCues = listOf(
+            "bitcoin", "btc", "ethereum", "eth", "solana", "sol", "dogecoin", "doge", "xrp",
+            "crypto", "exchange rate", "forex", "dollar rate", "usd to", "eur to", "gbp to",
+            "inr to", "bdt", "taka rate", "rupee rate", "currency rate", "gold rate", "gold price",
+            "sonar dam", "সোনার দাম", "সোনা দাম", "বিটকয়েন", "ইথেরিয়াম", "ক্রিপ্টো", "ডলার রেট", "ডলারের দাম", "টাকার রেট"
+        )
+        if (cryptoOrFxCues.any { lower.contains(it) }) return true
+        val hasCurrencyWord = listOf("usd", "dollar", "eur", "euro", "gbp", "inr", "rupee", "taka", "bdt", "gold", "xau", "সোনা", "ডলার", "টাকা", "রুপি")
+            .any { lower.contains(it) }
+        val hasPriceWord = listOf("price", "rate", "value", "today", "now", "dam", "koto", "দাম", "দর", "রেট", "কত")
+            .any { lower.contains(it) }
+        return hasCurrencyWord && hasPriceWord
     }
 
     internal fun extractNewsSearchQuery(prompt: String, isBengali: Boolean): String {
         var cleaned = " " + prompt.trim()
             .replace(Regex("[?!।.,:;\"'()\\[\\]]"), " ") + " "
+        val subHourNoiseRegex = Regex("(?i)\\b\\d+\\s*(sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours)\\s*(ago|back|before|age)\\b")
+        val bnSubHourNoiseRegex = Regex("\\d+\\s*(সেকেন্ড|মিনিট|ঘণ্টা|ঘন্টা)\\s*(আগে|পূর্বে)")
         val fillerRegex = Regex(
-            "(?i)\\b(please|tell|me|what|are|is|was|happened|the|today|todays|today's|latest|breaking|news|headlines|headline|current|affairs|recent|developments|live|updates|update|report|reports|trending|give|show|about|in|on|for|of|ajke|ajker|aaj|aajker|khobor|khabar|ki|holo|bolo|bolun|janao|dao|daw|din|ekhon|desh|bidesher|samprotik|taza|bortoman|bortomane|ei|muhurte|aajka|taaza|abhi)\\b"
+            "(?i)\\b(please|tell|me|what|are|is|was|happened|the|today|todays|today's|latest|breaking|news|headlines|headline|current|affairs|recent|developments|live|updates|update|report|reports|trending|give|show|about|in|on|for|of|just|now|moments|ago|right|real|time|realtime|ajke|ajker|aaj|aajker|khobor|khabar|ki|holo|bolo|bolun|janao|dao|daw|din|ekhon|ekhoni|desh|bidesher|samprotik|taza|bortoman|bortomane|ei|matro|ektu|age|min|minute|sec|muhurte|aajka|taaza|abhi)\\b"
         )
-        val bnFillerRegex = Regex("(?<=\\s)(আজ|আজকে|আজকের|খবর|সংবাদ|সর্বশেষ|সাম্প্রতিক|রিপোর্ট|ঘটনা|তাজা|সদ্য|বিস্তারিত|দেশ|বিদেশের|দাও|দিন|বলো|বলুন|দেখি|কি|কী|জানান|জানাও|বর্তমান|এখন)(?=\\s)")
+        val bnFillerRegex = Regex("(?<=\\s)(আজ|আজকে|আজকের|খবর|সংবাদ|সর্বশেষ|সাম্প্রতিক|রিপোর্ট|ঘটনা|তাজা|সদ্য|এইমাত্র|এখনই|একটু|আগে|কিছুক্ষণ|মিনিট|সেকেন্ড|বিস্তারিত|দেশ|বিদেশের|দাও|দিন|বলো|বলুন|দেখি|কি|কী|জানান|জানাও|বর্তমান|এখন)(?=\\s)")
+        cleaned = subHourNoiseRegex.replace(cleaned, " ")
+        cleaned = bnSubHourNoiseRegex.replace(cleaned, " ")
         cleaned = fillerRegex.replace(cleaned, " ")
         cleaned = bnFillerRegex.replace(cleaned, " ")
         val mapped = cleaned.split(WHITESPACE_REGEX)
@@ -520,16 +561,35 @@ object AutonomousKnowledgeEngine {
             .filter { it.length > 1 }
             .map { tok ->
                 when (tok.lowercase(Locale.ROOT)) {
-                    "bharat", "varot", "bharot", "ভারতের" -> if (isBengali) "ভারত" else "India"
-                    "bangladesh", "বাংলাদেশের" -> if (isBengali) "বাংলাদেশ" else "Bangladesh"
-                    "poschimbongo", "paschimbanga", "পশ্চিমবঙ্গের" -> if (isBengali) "পশ্চিমবঙ্গ" else "West Bengal"
-                    "kolkata", "কলকাতার" -> if (isBengali) "কলকাতা" else "Kolkata"
-                    "dhaka", "ঢাকার" -> if (isBengali) "ঢাকা" else "Dhaka"
-                    "delhi", "দিল্লির" -> if (isBengali) "দিল্লি" else "Delhi"
+                    "bharat", "varot", "bharot", "ভারতের", "ভারত" -> if (isBengali) "ভারত" else "India"
+                    "bangladesh", "বাংলাদেশের", "বাংলাদেশ" -> if (isBengali) "বাংলাদেশ" else "Bangladesh"
+                    "poschimbongo", "paschimbanga", "পশ্চিমবঙ্গের", "পশ্চিমবঙ্গ" -> if (isBengali) "পশ্চিমবঙ্গ" else "West Bengal"
+                    "kolkata", "কলকাতার", "কলকাতা" -> if (isBengali) "কলকাতা" else "Kolkata"
+                    "dhaka", "ঢাকার", "ঢাকা" -> if (isBengali) "ঢাকা" else "Dhaka"
+                    "delhi", "দিল্লির", "দিল্লি" -> if (isBengali) "দিল্লি" else "Delhi"
+                    "মুম্বাই", "mumbai" -> if (isBengali) "মুম্বাই" else "Mumbai"
+                    "আমেরিকা", "যুক্তরাষ্ট্র" -> if (isBengali) tok else "USA"
+                    "ইরান" -> if (isBengali) "ইরান" else "Iran"
+                    "ইসরায়েল", "ইজরায়েল", "ইসরায়েল" -> if (isBengali) tok else "Israel"
+                    "গাজা" -> if (isBengali) "গাজা" else "Gaza"
+                    "ইউক্রেন" -> if (isBengali) "ইউক্রেন" else "Ukraine"
+                    "রাশিয়া", "রাশিয়া" -> if (isBengali) tok else "Russia"
+                    "ট্রাম্প" -> if (isBengali) "ট্রাম্প" else "Trump"
+                    "মোদী", "মোদি" -> if (isBengali) tok else "Modi"
+                    "মমতা" -> if (isBengali) "মমতা" else "Mamata Banerjee"
+                    "ইউনূস" -> if (isBengali) "ইউনূস" else "Yunus"
+                    "নির্বাচন" -> if (isBengali) "নির্বাচন" else "election"
+                    "ক্রিকেট" -> if (isBengali) "ক্রিকেট" else "cricket"
+                    "ফুটবল" -> if (isBengali) "ফুটবল" else "football"
+                    "আইপিএল" -> if (isBengali) "আইপিএল" else "IPL"
+                    "বিশ্বকাপ" -> if (isBengali) "বিশ্বকাপ" else "World Cup"
+                    "বিটকয়েন" -> if (isBengali) "বিটকয়েন" else "Bitcoin"
+                    "সোনা", "sonar" -> if (isBengali) "সোনা" else "gold price"
+                    "তেল" -> if (isBengali) "তেল" else "oil price"
                     "khela" -> if (isBengali) "খেলা ক্রিকেট" else "sports cricket"
                     "rajniti" -> if (isBengali) "রাজনীতি" else "politics"
                     "biggan", "projukti" -> if (isBengali) "বিজ্ঞান প্রযুক্তি" else "science technology"
-                    "abohawa" -> if (isBengali) "আবহাওয়া" else "weather forecast"
+                    "abohawa", "আবহাওয়া", "আবহাওয়া" -> if (isBengali) "আবহাওয়া" else "weather forecast"
                     "bajar", "dam" -> "market price"
                     else -> tok
                 }
@@ -544,17 +604,40 @@ object AutonomousKnowledgeEngine {
         isBengali: Boolean,
         httpClient: OkHttpClient = ExternalAiProviders.sharedFastWebClient,
         googleNewsBaseUrlOverride: String? = null,
+        bingNewsBaseUrlOverride: String? = null,
         hnBaseUrlOverride: String? = null,
         gdeltBaseUrlOverride: String? = null,
-        wikimediaBaseUrlOverride: String? = null
+        wikimediaBaseUrlOverride: String? = null,
+        geoBaseUrlOverride: String? = null,
+        forecastBaseUrlOverride: String? = null,
+        coingeckoBaseUrlOverride: String? = null,
+        frankfurterBaseUrlOverride: String? = null,
+        erApiBaseUrlOverride: String? = null,
+        allowArticleBodyFetch: Boolean = true,
+        articleTestOverride: Boolean = false
     ): Pair<String, List<WikiCitation>> = supervisorScope {
+        val normalizedLatinQuery = extractNewsSearchQuery(query, isBengali = false)
+            .ifBlank { extractTopicKeyword(query) }
+            .ifBlank { "world headlines" }
+
         val gnJob = async(Dispatchers.IO) {
             runCatching { fetchGoogleNewsRss(query, isBengali, httpClient, googleNewsBaseUrlOverride) }
                 .getOrDefault(Pair("", emptyList()))
         }
-        val normalizedLatinQuery = extractNewsSearchQuery(query, isBengali = false)
-            .ifBlank { extractTopicKeyword(query) }
-            .ifBlank { "world headlines" }
+        val bingJob = async(Dispatchers.IO) {
+            runCatching { fetchBingNewsRss(query, isBengali, httpClient, bingNewsBaseUrlOverride) }
+                .getOrDefault(Pair("", emptyList()))
+        }
+        val weatherJob = async(Dispatchers.IO) {
+            if (!isWeatherQuery(query)) return@async Pair("", emptyList<WikiCitation>())
+            runCatching { fetchLiveWeatherOpenMeteo(query, isBengali, httpClient, geoBaseUrlOverride, forecastBaseUrlOverride) }
+                .getOrDefault(Pair("", emptyList()))
+        }
+        val marketJob = async(Dispatchers.IO) {
+            if (!isMarketOrRateQuery(query)) return@async Pair("", emptyList<WikiCitation>())
+            runCatching { fetchLiveMarketRates(query, httpClient, coingeckoBaseUrlOverride, frankfurterBaseUrlOverride, erApiBaseUrlOverride) }
+                .getOrDefault(Pair("", emptyList()))
+        }
         val gdeltJob = async(Dispatchers.IO) {
             runCatching { fetchGdeltLiveNews(normalizedLatinQuery, httpClient, gdeltBaseUrlOverride) }
                 .getOrDefault(Pair("", emptyList()))
@@ -569,14 +652,200 @@ object AutonomousKnowledgeEngine {
                 .getOrDefault(Pair("", emptyList()))
         }
 
+        val (weatherText, weatherCits) = weatherJob.await()
+        val (marketText, marketCits) = marketJob.await()
+        val (bingText, bingCits) = bingJob.await()
         val (gnText, gnCits) = gnJob.await()
         val (gdeltText, gdeltCits) = gdeltJob.await()
         val (wmText, wmCits) = wmJob.await()
         val (hnText, hnCits) = hnJob.await()
-        val combinedText = listOf(gnText, gdeltText, wmText, hnText)
+
+        val allCits = (weatherCits + marketCits + bingCits + gnCits + gdeltCits + wmCits + hnCits)
+        val directArticleUrls = (bingCits + gdeltCits + hnCits)
+            .map { it.url.trim() }
+            .filter { url ->
+                (url.startsWith("https://", ignoreCase = true) || (articleTestOverride && url.startsWith("http://", ignoreCase = true))) &&
+                    !url.contains("news.google.com/rss/articles", ignoreCase = true) &&
+                    !url.contains("bing.com/news/apiclick", ignoreCase = true)
+            }
+            .distinctBy { raw -> runCatching { java.net.URI(raw).host.orEmpty() + java.net.URI(raw).path.orEmpty() }.getOrDefault(raw) }
+            .take(2)
+
+        val articleBodyText = if (allowArticleBodyFetch && directArticleUrls.isNotEmpty() && weatherText.isBlank() && marketText.isBlank()) {
+            withTimeoutOrNull(2000L) {
+                fetchTopLiveArticleSnippets(
+                    urls = directArticleUrls,
+                    httpClient = httpClient,
+                    isTestOverride = articleTestOverride
+                )
+            }.orEmpty()
+        } else {
+            ""
+        }
+
+        val combinedText = listOf(weatherText, marketText, bingText, gnText, gdeltText, wmText, hnText, articleBodyText)
             .filter { it.isNotBlank() }
             .joinToString("\n\n")
-        Pair(combinedText, gnCits + gdeltCits + wmCits + hnCits)
+        Pair(combinedText, allCits)
+    }
+
+    private data class RssItemRecord(
+        val title: String,
+        val link: String,
+        val meta: String,
+        val pubMillis: Long
+    )
+
+    internal fun parseRssPubDateMillis(rawDate: String): Long {
+        val clean = rawDate.trim()
+        if (clean.isBlank()) return 0L
+        return runCatching { ZonedDateTime.parse(clean, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { OffsetDateTime.parse(clean).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { Instant.parse(clean).toEpochMilli() }.getOrNull()
+            ?: 0L
+    }
+
+    internal fun formatRelativeAgeBadge(pubMillis: Long, nowMs: Long = System.currentTimeMillis()): String {
+        if (pubMillis <= 0L) return ""
+        val deltaSec = ((nowMs - pubMillis) / 1000L).coerceAtLeast(0L)
+        return when {
+            deltaSec < 60L -> "JUST NOW"
+            deltaSec < 3600L -> "${deltaSec / 60L}m ago"
+            deltaSec < 86_400L -> "${deltaSec / 3600L}h ago"
+            else -> "${deltaSec / 86_400L}d ago"
+        }
+    }
+
+    internal fun unwrapBingNewsUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.contains("bing.com/news/apiclick", ignoreCase = true)) return trimmed
+        val match = Regex("[?&]url=([^&]+)").find(trimmed) ?: return trimmed
+        val decoded = runCatching { URLDecoder.decode(match.groupValues[1], "UTF-8") }.getOrDefault(trimmed).trim()
+        return if (decoded.startsWith("https://", ignoreCase = true) || decoded.startsWith("http://", ignoreCase = true)) {
+            decoded
+        } else {
+            trimmed
+        }
+    }
+
+    private fun parseRssItemsXml(xmlBody: String, unwrapBingUrl: Boolean): List<RssItemRecord> {
+        fun buildRecord(title: String, link: String, dateStr: String, descHtml: String, sourceTag: String): RssItemRecord? {
+            val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                decodeHtmlEntities(title)
+            ).replace(WHITESPACE_REGEX, " ").trim()
+            val cleanLinkRaw = decodeHtmlEntities(link).trim()
+            val safeLink = if (unwrapBingUrl) unwrapBingNewsUrl(cleanLinkRaw) else cleanLinkRaw
+            if (safeTitle.isBlank() || (!safeLink.startsWith("https://") && !safeLink.startsWith("http://"))) {
+                return null
+            }
+            val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(dateStr)
+                .replace(WHITESPACE_REGEX, " ").trim()
+            val pubMillis = parseRssPubDateMillis(safeDate)
+            val ageBadge = formatRelativeAgeBadge(pubMillis)
+            val safeSource = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(sourceTag)
+                .replace(WHITESPACE_REGEX, " ").trim()
+            val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
+                decodeHtmlEntities(descHtml).replace(Regex("<[^>]+>"), " ")
+            ).replace(WHITESPACE_REGEX, " ").trim().take(200)
+            val meta = buildString {
+                val timeParts = listOf(ageBadge, safeSource, safeDate).filter { it.isNotBlank() }
+                if (timeParts.isNotEmpty()) append("(").append(timeParts.joinToString(" • ")).append(")")
+                if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
+                    if (isNotEmpty()) append(" ")
+                    append("— ").append(plainDesc)
+                }
+            }
+            return RssItemRecord(safeTitle, safeLink, meta, pubMillis)
+        }
+
+        fun parseRssRegexFallback(): List<RssItemRecord> {
+            val out = mutableListOf<RssItemRecord>()
+            val itemRegex = Regex("(?is)<item[^>]*>(.*?)</item>")
+            fun extractTag(block: String, tag: String): String {
+                val m = Regex("(?is)<$tag[^>]*>(.*?)</$tag>").find(block) ?: return ""
+                return m.groupValues[1]
+                    .replace(Regex("^\\s*<!\\[CDATA\\["), "")
+                    .replace(Regex("]]>\\s*$"), "")
+                    .trim()
+            }
+            for (m in itemRegex.findAll(xmlBody)) {
+                if (out.size >= 24) break
+                val block = m.groupValues[1]
+                buildRecord(
+                    title = extractTag(block, "title"),
+                    link = extractTag(block, "link"),
+                    dateStr = extractTag(block, "pubDate"),
+                    descHtml = extractTag(block, "description"),
+                    sourceTag = extractTag(block, "(?:News:Source|source)")
+                )?.let { out.add(it) }
+            }
+            return out
+        }
+
+        val parsedItems = mutableListOf<RssItemRecord>()
+        var parserFailedMidstream = false
+        try {
+            val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
+            val parser = factory.newPullParser()
+            parser.setInput(StringReader(xmlBody))
+
+            var inItem = false
+            var curTag = ""
+            var itemTitle = ""
+            var itemLink = ""
+            var itemDate = ""
+            var itemDesc = ""
+            var itemSource = ""
+
+            var eventType = parser.eventType
+            while (eventType != XmlPullParser.END_DOCUMENT && parsedItems.size < 24) {
+                when (eventType) {
+                    XmlPullParser.START_TAG -> {
+                        curTag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                        if (curTag == "item") {
+                            inItem = true
+                            itemTitle = ""
+                            itemLink = ""
+                            itemDate = ""
+                            itemDesc = ""
+                            itemSource = ""
+                        }
+                    }
+                    XmlPullParser.TEXT -> if (inItem) {
+                        val txt = parser.text.orEmpty()
+                        when (curTag) {
+                            "title" -> itemTitle += txt
+                            "link" -> itemLink += txt
+                            "pubdate" -> itemDate += txt
+                            "description" -> itemDesc += txt
+                            "source", "news:source" -> itemSource += txt
+                        }
+                    }
+                    XmlPullParser.END_TAG -> {
+                        val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
+                        if (tag == "item" && inItem) {
+                            inItem = false
+                            buildRecord(itemTitle, itemLink, itemDate, itemDesc, itemSource)?.let {
+                                parsedItems.add(it)
+                            }
+                        }
+                        curTag = ""
+                    }
+                }
+                eventType = parser.next()
+            }
+        } catch (parseErr: Exception) {
+            parserFailedMidstream = true
+            android.util.Log.d("AutonomousKnowledge", "XML pull fallback triggered after ${parsedItems.size} items: ${parseErr.message}")
+        }
+
+        val chosen = if (parsedItems.isEmpty() || parserFailedMidstream) {
+            val regexItems = parseRssRegexFallback()
+            if (regexItems.size > parsedItems.size) regexItems else parsedItems
+        } else {
+            parsedItems
+        }
+        return chosen.sortedByDescending { it.pubMillis }.take(6)
     }
 
     internal fun fetchGoogleNewsRss(
@@ -603,57 +872,6 @@ object AutonomousKnowledgeEngine {
                 else -> "hl=en-US&gl=US&ceid=US:en"
             }
 
-            fun buildRssResult(items: List<Triple<String, String, String>>): Pair<String, List<WikiCitation>> {
-                if (items.isEmpty()) return Pair("", emptyList())
-                val sb = StringBuilder()
-                val citations = mutableListOf<WikiCitation>()
-                items.take(6).forEach { (safeTitle, safeLink, metaDesc) ->
-                    sb.append("• **").append(safeTitle).append("**")
-                    if (metaDesc.isNotBlank()) sb.append(" ").append(metaDesc)
-                    sb.append("\n")
-                    citations.add(WikiCitation(safeTitle.take(90), safeLink, "Google News Live"))
-                }
-                val text = sb.toString().trim()
-                return if (text.isBlank()) Pair("", emptyList()) else Pair("**Google News Headlines:**\n$text", citations)
-            }
-
-            fun parseRssRegexFallback(xmlBody: String): List<Triple<String, String, String>> {
-                val out = mutableListOf<Triple<String, String, String>>()
-                val itemRegex = Regex("(?is)<item[^>]*>(.*?)</item>")
-                fun extractTag(block: String, tag: String): String {
-                    val m = Regex("(?is)<$tag[^>]*>(.*?)</$tag>").find(block) ?: return ""
-                    return m.groupValues[1]
-                        .replace(Regex("^\\s*<!\\[CDATA\\["), "")
-                        .replace(Regex("]]>\\s*$"), "")
-                        .trim()
-                }
-                for (m in itemRegex.findAll(xmlBody)) {
-                    if (out.size >= 6) break
-                    val block = m.groupValues[1]
-                    val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                        decodeHtmlEntities(extractTag(block, "title"))
-                    ).replace(WHITESPACE_REGEX, " ").trim()
-                    val safeLink = extractTag(block, "link").trim()
-                    val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                        extractTag(block, "pubDate")
-                    ).replace(WHITESPACE_REGEX, " ").trim()
-                    val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                        decodeHtmlEntities(extractTag(block, "description")).replace(Regex("<[^>]+>"), " ")
-                    ).replace(WHITESPACE_REGEX, " ").trim().take(180)
-                    if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
-                        val meta = buildString {
-                            if (safeDate.isNotBlank()) append("(").append(safeDate).append(")")
-                            if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
-                                if (isNotEmpty()) append(" ")
-                                append("— ").append(plainDesc)
-                            }
-                        }
-                        out.add(Triple(safeTitle, safeLink, meta))
-                    }
-                }
-                return out
-            }
-
             fun parseRssFromUrl(targetUrl: String): Pair<String, List<WikiCitation>> {
                 val req = Request.Builder()
                     .url(targetUrl)
@@ -668,84 +886,18 @@ object AutonomousKnowledgeEngine {
                     if (xmlBody.isBlank() || (!xmlBody.contains("<rss", ignoreCase = true) && !xmlBody.contains("<feed", ignoreCase = true))) {
                         return@use Pair("", emptyList())
                     }
-
-                    val parsedItems = mutableListOf<Triple<String, String, String>>()
-                    var parserFailedMidstream = false
-                    try {
-                        val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = false }
-                        val parser = factory.newPullParser()
-                        parser.setInput(StringReader(xmlBody))
-
-                        var inItem = false
-                        var curTag = ""
-                        var itemTitle = ""
-                        var itemLink = ""
-                        var itemDate = ""
-                        var itemDesc = ""
-
-                        var eventType = parser.eventType
-                        while (eventType != XmlPullParser.END_DOCUMENT && parsedItems.size < 6) {
-                            when (eventType) {
-                                XmlPullParser.START_TAG -> {
-                                    curTag = parser.name.orEmpty().lowercase(Locale.ROOT)
-                                    if (curTag == "item") {
-                                        inItem = true
-                                        itemTitle = ""
-                                        itemLink = ""
-                                        itemDate = ""
-                                        itemDesc = ""
-                                    }
-                                }
-                                XmlPullParser.TEXT -> if (inItem) {
-                                    val txt = parser.text.orEmpty()
-                                    when (curTag) {
-                                        "title" -> itemTitle += txt
-                                        "link" -> itemLink += txt
-                                        "pubdate" -> itemDate += txt
-                                        "description" -> itemDesc += txt
-                                    }
-                                }
-                                XmlPullParser.END_TAG -> {
-                                    val tag = parser.name.orEmpty().lowercase(Locale.ROOT)
-                                    if (tag == "item" && inItem) {
-                                        inItem = false
-                                        val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                                            decodeHtmlEntities(itemTitle)
-                                        ).replace(WHITESPACE_REGEX, " ").trim()
-                                        val safeLink = itemLink.trim()
-                                        val safeDate = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(itemDate)
-                                            .replace(WHITESPACE_REGEX, " ").trim()
-                                        val plainDesc = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
-                                            decodeHtmlEntities(itemDesc).replace(Regex("<[^>]+>"), " ")
-                                        ).replace(WHITESPACE_REGEX, " ").trim().take(180)
-                                        if (safeTitle.isNotBlank() && (safeLink.startsWith("https://") || safeLink.startsWith("http://"))) {
-                                            val meta = buildString {
-                                                if (safeDate.isNotBlank()) append("(").append(safeDate).append(")")
-                                                if (plainDesc.isNotBlank() && !plainDesc.equals(safeTitle, ignoreCase = true)) {
-                                                    if (isNotEmpty()) append(" ")
-                                                    append("— ").append(plainDesc)
-                                                }
-                                            }
-                                            parsedItems.add(Triple(safeTitle, safeLink, meta))
-                                        }
-                                    }
-                                    curTag = ""
-                                }
-                            }
-                            eventType = parser.next()
-                        }
-                    } catch (parseErr: Exception) {
-                        parserFailedMidstream = true
-                        android.util.Log.d("AutonomousKnowledge", "XML pull fallback triggered after ${parsedItems.size} items: ${parseErr.message}")
+                    val items = parseRssItemsXml(xmlBody, unwrapBingUrl = false)
+                    if (items.isEmpty()) return@use Pair("", emptyList())
+                    val sb = StringBuilder()
+                    val citations = mutableListOf<WikiCitation>()
+                    items.forEach { rec ->
+                        sb.append("• **").append(rec.title).append("**")
+                        if (rec.meta.isNotBlank()) sb.append(" ").append(rec.meta)
+                        sb.append("\n")
+                        citations.add(WikiCitation(rec.title.take(90), rec.link, "Google News Live"))
                     }
-
-                    if (parsedItems.isEmpty() || parserFailedMidstream) {
-                        val regexItems = parseRssRegexFallback(xmlBody)
-                        if (regexItems.size > parsedItems.size) {
-                            return@use buildRssResult(regexItems)
-                        }
-                    }
-                    buildRssResult(parsedItems)
+                    val text = sb.toString().trim()
+                    if (text.isBlank()) Pair("", emptyList()) else Pair("**Google News Headlines:**\n$text", citations)
                 }
             }
 
@@ -755,7 +907,6 @@ object AutonomousKnowledgeEngine {
                 if (searchRes.second.isNotEmpty()) return searchRes
             }
 
-            // Fallback to Top Headlines feed when broad conversational news query yields empty search
             parseRssFromUrl("${base}rss?$localeParams")
         } catch (e: CancellationException) {
             throw e
@@ -763,6 +914,362 @@ object AutonomousKnowledgeEngine {
             android.util.Log.w("AutonomousKnowledge", "Google News RSS fetch unavailable: ${e.message}")
             Pair("", emptyList())
         }
+    }
+
+    internal fun fetchBingNewsRss(
+        query: String,
+        isBengali: Boolean,
+        httpClient: OkHttpClient,
+        baseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        return try {
+            val latinQuery = extractNewsSearchQuery(query, isBengali = false)
+                .ifBlank { extractTopicKeyword(query) }
+                .ifBlank { "latest news" }
+            val rawLower = "$query $latinQuery".lowercase(Locale.ROOT)
+            val isIndiaContext = listOf(
+                "india", "west bengal", "kolkata", "delhi", "mumbai", "modi", "mamata", "rupee", "inr", "ipl", "কলকাতা", "ভারত"
+            ).any { rawLower.contains(it) }
+            val mkt = when {
+                isBengali && !isIndiaContext -> "bn-BD"
+                isIndiaContext -> "en-IN"
+                else -> "en-US"
+            }
+            val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                ?: "https://www.bing.com/"
+            val encoded = URLEncoder.encode(latinQuery, "UTF-8")
+            val req = Request.Builder()
+                .url("${base}news/search?q=$encoded&format=rss&mkt=$mkt")
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/rss+xml, application/xml, text/xml")
+                .get()
+                .build()
+
+            executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
+                if (!resp.isSuccessful) return Pair("", emptyList())
+                val xmlBody = resp.readBounded().trim()
+                if (xmlBody.isBlank() || !xmlBody.contains("<rss", ignoreCase = true)) {
+                    return Pair("", emptyList())
+                }
+                val items = parseRssItemsXml(xmlBody, unwrapBingUrl = true)
+                if (items.isEmpty()) return Pair("", emptyList())
+                val sb = StringBuilder()
+                val citations = mutableListOf<WikiCitation>()
+                items.forEach { rec ->
+                    sb.append("• **").append(rec.title).append("**")
+                    if (rec.meta.isNotBlank()) sb.append(" ").append(rec.meta)
+                    sb.append("\n")
+                    citations.add(WikiCitation(rec.title.take(90), rec.link, "Bing News Live"))
+                }
+                val text = sb.toString().trim()
+                if (text.isBlank()) Pair("", emptyList()) else Pair("**Bing News Live Headlines:**\n$text", citations)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "Bing News RSS fetch unavailable: ${e.message}")
+            Pair("", emptyList())
+        }
+    }
+
+    internal suspend fun fetchTopLiveArticleSnippets(
+        urls: List<String>,
+        httpClient: OkHttpClient,
+        isTestOverride: Boolean = false
+    ): String = supervisorScope {
+        if (urls.isEmpty()) return@supervisorScope ""
+        val jobs = urls.take(2).map { articleUrl ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    val req = Request.Builder()
+                        .url(articleUrl)
+                        .header("User-Agent", USER_AGENT)
+                        .header("Accept", "text/html,application/xhtml+xml,text/plain")
+                        .get()
+                        .build()
+                    executeGet(httpClient, req, isTestOverride = isTestOverride).use { resp ->
+                        if (!resp.isSuccessful) return@use ""
+                        val html = resp.readBounded(truncateOnOverflow = true)
+                        if (html.isBlank()) return@use ""
+                        val host = runCatching { java.net.URI(articleUrl).host.orEmpty().removePrefix("www.") }.getOrDefault(articleUrl)
+                        val title = decodeHtmlEntities(
+                            Regex("(?is)<title[^>]*>(.*?)</title>").find(html)?.groupValues?.get(1).orEmpty()
+                        ).replace(WHITESPACE_REGEX, " ").trim().take(120)
+                        val focusedHtml = Regex("(?is)<article[^>]*>(.*?)</article>").find(html)?.groupValues?.get(1) ?: html
+                        val paragraphChunks = Regex("(?is)<p[^>]*>(.*?)</p>").findAll(focusedHtml)
+                            .map { m ->
+                                decodeHtmlEntities(m.groupValues[1].replace(Regex("<[^>]+>"), " "))
+                                    .replace(WHITESPACE_REGEX, " ").trim()
+                            }
+                            .filter { it.length >= 45 && !it.contains("cookie", ignoreCase = true) && !it.contains("subscribe", ignoreCase = true) }
+                            .take(4)
+                            .toList()
+                        val bodySnippet = if (paragraphChunks.isNotEmpty()) {
+                            paragraphChunks.joinToString(" ")
+                        } else {
+                            focusedHtml
+                                .replace(Regex("(?is)<script[^>]*>.*?</script>"), " ")
+                                .replace(Regex("(?is)<style[^>]*>.*?</style>"), " ")
+                                .replace(Regex("(?is)<noscript[^>]*>.*?</noscript>"), " ")
+                                .replace(Regex("<[^>]+>"), " ")
+                                .let { decodeHtmlEntities(it) }
+                                .replace(WHITESPACE_REGEX, " ").trim()
+                        }
+                        val safeBody = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(bodySnippet)
+                            .take(750)
+                        if (safeBody.length < 40) "" else "• **$host${if (title.isNotBlank()) " — $title" else ""}**: $safeBody"
+                    }
+                }.getOrDefault("")
+            }
+        }
+        val snippets = jobs.map { it.await() }.filter { it.isNotBlank() }
+        if (snippets.isEmpty()) "" else "**Live Article Excerpts (Verified Publisher Bodies):**\n${snippets.joinToString("\n")}"
+    }
+
+    internal fun fetchLiveWeatherOpenMeteo(
+        query: String,
+        isBengali: Boolean,
+        httpClient: OkHttpClient,
+        geoBaseUrlOverride: String? = null,
+        forecastBaseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        return try {
+            var cleanLoc = " ${query.trim()} "
+                .replace(Regex("[?!।.,:;\"'()]"), " ")
+                .replace(Regex("(?i)\\b(what|is|the|current|today|todays|today's|now|right|live|weather|forecast|temperature|temp|rain|humidity|wind|aqi|air|quality|climate|report|in|at|of|for|abohawa|tapmatra|brishti|ajke|ajker|ekhon)\\b"), " ")
+                .replace(Regex("(?<=\\s)(আজ|আজকে|আজকের|এখন|এখনকার|আবহাওয়া|আবহাওয়া|তাপমাত্রা|বৃষ্টি|কেমন|কত|আছে|হবে)(?=\\s)"), " ")
+                .replace(WHITESPACE_REGEX, " ").trim()
+            val mappedCity = when (cleanLoc.lowercase(Locale.ROOT)) {
+                "কলকাতা", "কলকাতার", "kolkata" -> "Kolkata"
+                "ঢাকা", "ঢাকার", "dhaka" -> "Dhaka"
+                "দিল্লি", "দিল্লির", "delhi", "new delhi" -> "New Delhi"
+                "মুম্বাই", "mumbai" -> "Mumbai"
+                "বেঙ্গালুরু", "bengaluru", "bangalore" -> "Bengaluru"
+                "চট্টগ্রাম", "chattogram", "chittagong" -> "Chittagong"
+                "সিলেট", "sylhet" -> "Sylhet"
+                "লন্ডন", "london" -> "London"
+                "নিউ ইয়র্ক", "নিউইয়র্ক", "new york" -> "New York"
+                else -> cleanLoc.replace(Regex("ের$|র$"), "").ifBlank { if (isBengali) "Kolkata" else "London" }
+            }
+            val geoBase = geoBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                ?: "https://geocoding-api.open-meteo.com/"
+            val geoReq = Request.Builder()
+                .url("${geoBase}v1/search?name=${URLEncoder.encode(mappedCity, "UTF-8")}&count=1&language=en&format=json")
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            val place = executeGet(httpClient, geoReq, isTestOverride = geoBaseUrlOverride != null).use { resp ->
+                if (!resp.isSuccessful) return Pair("", emptyList())
+                val root = JSONObject(resp.readBounded().ifBlank { return Pair("", emptyList()) })
+                root.optJSONArray("results")?.optJSONObject(0) ?: return Pair("", emptyList())
+            }
+            val lat = place.optDouble("latitude", Double.NaN)
+            val lon = place.optDouble("longitude", Double.NaN)
+            if (lat.isNaN() || lon.isNaN()) return Pair("", emptyList())
+            val resolvedName = listOf(
+                place.optString("name", mappedCity),
+                place.optString("admin1", ""),
+                place.optString("country", "")
+            ).filter { it.isNotBlank() }.distinct().joinToString(", ")
+
+            val forecastBase = forecastBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                ?: "https://api.open-meteo.com/"
+            val forecastUrl = "${forecastBase}v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,rain,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1"
+            val fReq = Request.Builder()
+                .url(forecastUrl)
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            executeGet(httpClient, fReq, isTestOverride = forecastBaseUrlOverride != null).use { fResp ->
+                if (!fResp.isSuccessful) return Pair("", emptyList())
+                val fJson = JSONObject(fResp.readBounded().ifBlank { return Pair("", emptyList()) })
+                val current = fJson.optJSONObject("current") ?: return Pair("", emptyList())
+                val obsTime = current.optString("time", "").replace("T", " ")
+                val tempC = current.optDouble("temperature_2m", Double.NaN)
+                val feelsC = current.optDouble("apparent_temperature", Double.NaN)
+                val humidity = current.optInt("relative_humidity_2m", -1)
+                val windKmh = current.optDouble("wind_speed_10m", Double.NaN)
+                val rainMm = current.optDouble("rain", current.optDouble("precipitation", 0.0))
+                val wCode = current.optInt("weather_code", -1)
+                val conditionDesc = when (wCode) {
+                    0 -> "Clear sky"
+                    1, 2, 3 -> "Partly cloudy / Overcast"
+                    45, 48 -> "Fog / Mist"
+                    51, 53, 55 -> "Drizzle"
+                    61, 63, 65 -> "Rain"
+                    80, 81, 82 -> "Rain showers"
+                    95, 96, 99 -> "Thunderstorm"
+                    else -> "Weather code $wCode"
+                }
+                val daily = fJson.optJSONObject("daily")
+                val maxC = daily?.optJSONArray("temperature_2m_max")?.optDouble(0, Double.NaN) ?: Double.NaN
+                val minC = daily?.optJSONArray("temperature_2m_min")?.optDouble(0, Double.NaN) ?: Double.NaN
+                val precipProb = daily?.optJSONArray("precipitation_probability_max")?.optInt(0, -1) ?: -1
+
+                val text = buildString {
+                    append("**Live Weather (Open-Meteo Real-Time Observation — $resolvedName):**\n")
+                    if (!tempC.isNaN()) append("• Temperature: **$tempC °C**")
+                    if (!feelsC.isNaN()) append(" (Feels like $feelsC °C)")
+                    append(" — $conditionDesc\n")
+                    if (humidity >= 0) append("• Humidity: $humidity%")
+                    if (!windKmh.isNaN()) append(" • Wind: $windKmh km/h")
+                    append(" • Rain: $rainMm mm\n")
+                    if (!minC.isNaN() && !maxC.isNaN()) {
+                        append("• Today Range: $minC °C – $maxC °C")
+                        if (precipProb >= 0) append(" • Precip Probability: $precipProb%")
+                        append("\n")
+                    }
+                    if (obsTime.isNotBlank()) append("• Station Local Time: $obsTime (${fJson.optString("timezone_abbreviation", "local")})")
+                }.trim()
+                val cit = WikiCitation("Open-Meteo Live Weather: $resolvedName", "https://open-meteo.com/", "Live Weather Telemetry")
+                Pair(text, listOf(cit))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "Open-Meteo weather unavailable: ${e.message}")
+            Pair("", emptyList())
+        }
+    }
+
+    internal fun fetchLiveMarketRates(
+        query: String,
+        httpClient: OkHttpClient,
+        coingeckoBaseUrlOverride: String? = null,
+        frankfurterBaseUrlOverride: String? = null,
+        erApiBaseUrlOverride: String? = null
+    ): Pair<String, List<WikiCitation>> {
+        val lower = query.lowercase(Locale.ROOT)
+        val lines = mutableListOf<String>()
+        val cits = mutableListOf<WikiCitation>()
+        val wantsCrypto = listOf("bitcoin", "btc", "ethereum", "eth", "solana", "sol", "doge", "xrp", "crypto", "বিটকয়েন", "ইথেরিয়াম", "ক্রিপ্টো")
+            .any { lower.contains(it) }
+        val wantsGold = listOf("gold", "xau", "sonar dam", "সোনার দাম", "সোনা দাম", "সোনা")
+            .any { lower.contains(it) }
+        val wantsFx = listOf("usd", "dollar", "eur", "euro", "gbp", "inr", "rupee", "taka", "bdt", "forex", "exchange", "ডলার", "টাকা", "রুপি")
+            .any { lower.contains(it) }
+
+        if (wantsCrypto || wantsGold) {
+            try {
+                val cgBase = coingeckoBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                    ?: "https://api.coingecko.com/"
+                val ids = buildList {
+                    if (lower.contains("bitcoin") || lower.contains("btc") || lower.contains("বিটকয়েন") || lower.contains("crypto") || lower.contains("ক্রিপ্টো")) add("bitcoin")
+                    if (lower.contains("ethereum") || lower.contains("eth") || lower.contains("ইথেরিয়াম")) add("ethereum")
+                    if (lower.contains("solana") || lower.contains("sol")) add("solana")
+                    if (lower.contains("doge")) add("dogecoin")
+                    if (lower.contains("xrp") || lower.contains("ripple")) add("ripple")
+                    if (wantsGold) add("pax-gold")
+                }.ifEmpty { listOf("bitcoin", "ethereum") }.joinToString(",")
+                val cgUrl = "${cgBase}api/v3/simple/price?ids=$ids&vs_currencies=usd,inr,bdt,eur&include_24hr_change=true&include_last_updated_at=true"
+                val req = Request.Builder().url(cgUrl).header("User-Agent", USER_AGENT).header("Accept", "application/json").get().build()
+                executeGet(httpClient, req, isTestOverride = coingeckoBaseUrlOverride != null).use { resp ->
+                    if (resp.isSuccessful) {
+                        val root = JSONObject(resp.readBounded().ifBlank { "{}" })
+                        val keys = root.keys()
+                        while (keys.hasNext()) {
+                            val coin = keys.next()
+                            val obj = root.optJSONObject(coin) ?: continue
+                            val usd = obj.optDouble("usd", Double.NaN)
+                            val inr = obj.optDouble("inr", Double.NaN)
+                            val bdt = obj.optDouble("bdt", Double.NaN)
+                            val chg = obj.optDouble("usd_24h_change", Double.NaN)
+                            val ts = obj.optLong("last_updated_at", 0L)
+                            if (!usd.isNaN()) {
+                                val parts = buildList {
+                                    add("$$usd USD")
+                                    if (!inr.isNaN()) add("₹$inr INR")
+                                    if (!bdt.isNaN()) add("৳$bdt BDT")
+                                    if (coin == "pax-gold") {
+                                        val inrPer10g = if (!inr.isNaN()) String.format(Locale.US, "≈ ₹%.0f/10g spot", (inr / 31.1035) * 10.0) else null
+                                        val bdtPerVori = if (!bdt.isNaN()) String.format(Locale.US, "≈ ৳%.0f/bhori spot", (bdt / 31.1035) * 11.664) else null
+                                        if (inrPer10g != null) add(inrPer10g)
+                                        if (bdtPerVori != null) add(bdtPerVori)
+                                    }
+                                    if (!chg.isNaN()) add(String.format(Locale.US, "24h: %+.2f%%", chg))
+                                    if (ts > 0L) add("Updated: ${formatRelativeAgeBadge(ts * 1000L)}")
+                                }
+                                val displayCoin = if (coin == "pax-gold") "Gold 24K Spot (PAX-Gold 1 troy oz)" else coin.replaceFirstChar { it.uppercase() }
+                                lines.add("• **$displayCoin**: ${parts.joinToString(" | ")}")
+                            }
+                        }
+                        if (lines.isNotEmpty()) {
+                            cits.add(WikiCitation("CoinGecko Live Spot Price", "https://www.coingecko.com/", "Live Market Rates"))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "CoinGecko crypto fetch unavailable: ${e.message}")
+            }
+        }
+
+        if (wantsFx) {
+            try {
+                val erBase = erApiBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                    ?: "https://open.er-api.com/"
+                val erReq = Request.Builder().url("${erBase}v6/latest/USD").header("User-Agent", USER_AGENT).header("Accept", "application/json").get().build()
+                var fxAdded = false
+                executeGet(httpClient, erReq, isTestOverride = erApiBaseUrlOverride != null).use { resp ->
+                    if (resp.isSuccessful) {
+                        val root = JSONObject(resp.readBounded().ifBlank { "{}" })
+                        val rates = root.optJSONObject("rates")
+                        val updatedUtc = root.optString("time_last_update_utc", "").trim()
+                        if (rates != null) {
+                            val inr = rates.optDouble("INR", Double.NaN)
+                            val bdt = rates.optDouble("BDT", Double.NaN)
+                            val eur = rates.optDouble("EUR", Double.NaN)
+                            val gbp = rates.optDouble("GBP", Double.NaN)
+                            val list = buildList {
+                                if (!inr.isNaN()) add("₹$inr INR")
+                                if (!bdt.isNaN()) add("৳$bdt BDT")
+                                if (!eur.isNaN()) add("€$eur EUR")
+                                if (!gbp.isNaN()) add("£$gbp GBP")
+                            }
+                            if (list.isNotEmpty()) {
+                                lines.add("• **1 USD Exchange Rate**: ${list.joinToString(" | ")}${if (updatedUtc.isNotBlank()) " ($updatedUtc)" else ""}")
+                                cits.add(WikiCitation("ExchangeRate-API Live FX", "https://open.er-api.com/v6/latest/USD", "Live Market Rates"))
+                                fxAdded = true
+                            }
+                        }
+                    }
+                }
+                if (!fxAdded) {
+                    val ffBase = frankfurterBaseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
+                        ?: "https://api.frankfurter.app/"
+                    val ffReq = Request.Builder().url("${ffBase}latest?from=USD&to=INR,EUR,GBP,JPY").header("User-Agent", USER_AGENT).header("Accept", "application/json").get().build()
+                    executeGet(httpClient, ffReq, isTestOverride = frankfurterBaseUrlOverride != null).use { resp ->
+                        if (resp.isSuccessful) {
+                            val root = JSONObject(resp.readBounded().ifBlank { "{}" })
+                            val date = root.optString("date", "")
+                            val rates = root.optJSONObject("rates")
+                            if (rates != null) {
+                                val parts = buildList {
+                                    if (rates.has("INR")) add("₹${rates.optDouble("INR")} INR")
+                                    if (rates.has("EUR")) add("€${rates.optDouble("EUR")} EUR")
+                                    if (rates.has("GBP")) add("£${rates.optDouble("GBP")} GBP")
+                                    if (rates.has("JPY")) add("¥${rates.optDouble("JPY")} JPY")
+                                }
+                                if (parts.isNotEmpty()) {
+                                    lines.add("• **1 USD FX Rate (ECB $date)**: ${parts.joinToString(" | ")}")
+                                    cits.add(WikiCitation("Frankfurter ECB FX ($date)", "https://www.frankfurter.app/", "Live Market Rates"))
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "FX rate fetch unavailable: ${e.message}")
+            }
+        }
+
+        val text = if (lines.isEmpty()) "" else "**Live Market Rates (Real-Time Telemetry):**\n${lines.joinToString("\n")}"
+        return Pair(text, cits)
     }
 
     internal fun fetchHackerNewsAlgolia(
@@ -799,13 +1306,19 @@ object AutonomousKnowledgeEngine {
                     val link = obj.optString("url", "").trim().ifBlank {
                         if (objectId.isNotBlank()) "https://news.ycombinator.com/item?id=$objectId" else ""
                     }
-                    val createdAt = obj.optString("created_at", "").take(10)
+                    val createdIso = obj.optString("created_at", "").trim()
+                    val createdMs = parseRssPubDateMillis(createdIso)
+                    val ageBadge = formatRelativeAgeBadge(createdMs)
+                    val createdShort = createdIso.take(16).replace("T", " ")
                     val points = obj.optInt("points", 0)
                     if (safeTitle.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
                         sb.append("• **HN:** ").append(safeTitle)
-                        if (createdAt.isNotBlank()) sb.append(" ($createdAt")
-                        if (points > 0) sb.append(", ${points} pts")
-                        if (createdAt.isNotBlank()) sb.append(")")
+                        val meta = listOfNotNull(
+                            ageBadge.takeIf { it.isNotBlank() },
+                            createdShort.takeIf { it.isNotBlank() }?.plus(" UTC"),
+                            points.takeIf { it > 0 }?.let { "$it pts" }
+                        )
+                        if (meta.isNotEmpty()) sb.append(" (").append(meta.joinToString(", ")).append(")")
                         sb.append("\n")
                         citations.add(WikiCitation("HN: ${safeTitle.take(85)}", link, "HackerNews Live"))
                     }
@@ -837,7 +1350,7 @@ object AutonomousKnowledgeEngine {
             val encoded = URLEncoder.encode(asciiTerms, "UTF-8")
             val base = baseUrlOverride?.let { if (it.endsWith("/")) it else "$it/" }
                 ?: "https://api.gdeltproject.org/"
-            val url = "${base}api/v2/doc/doc?query=$encoded&mode=ArtList&maxrecords=5&sort=DateDesc&format=json"
+            val url = "${base}api/v2/doc/doc?query=$encoded&mode=ArtList&maxrecords=6&timespan=3d&sort=DateDesc&format=json"
             val req = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -846,13 +1359,16 @@ object AutonomousKnowledgeEngine {
                 .build()
 
             executeGet(httpClient, req, isTestOverride = baseUrlOverride != null).use { resp ->
-                if (!resp.isSuccessful) return Pair("", emptyList())
+                if (!resp.isSuccessful) {
+                    android.util.Log.d("AutonomousKnowledge", "GDELT HTTP ${resp.code}")
+                    return Pair("", emptyList())
+                }
                 val body = resp.readBounded().trim()
                 if (body.isBlank() || !body.startsWith("{")) return Pair("", emptyList())
                 val articles = JSONObject(body).optJSONArray("articles") ?: return Pair("", emptyList())
                 val sb = StringBuilder()
                 val citations = mutableListOf<WikiCitation>()
-                for (i in 0 until minOf(articles.length(), 5)) {
+                for (i in 0 until minOf(articles.length(), 6)) {
                     val obj = articles.optJSONObject(i) ?: continue
                     val safeTitle = com.ayra.ai.app.security.AiToolSecurityGuard.normalizeForInspection(
                         obj.optString("title", "")
@@ -860,7 +1376,9 @@ object AutonomousKnowledgeEngine {
                     val link = obj.optString("url", "").trim()
                     val domain = obj.optString("domain", "").trim()
                     val seenRaw = obj.optString("seendate", "").trim()
-                    val seenDate = if (seenRaw.length >= 8) {
+                    val seenDate = if (seenRaw.length >= 15 && seenRaw[8] == 'T') {
+                        "${seenRaw.substring(0, 4)}-${seenRaw.substring(4, 6)}-${seenRaw.substring(6, 8)} ${seenRaw.substring(9, 11)}:${seenRaw.substring(11, 13)} UTC"
+                    } else if (seenRaw.length >= 8) {
                         "${seenRaw.substring(0, 4)}-${seenRaw.substring(4, 6)}-${seenRaw.substring(6, 8)}"
                     } else seenRaw
                     if (safeTitle.isNotBlank() && (link.startsWith("https://") || link.startsWith("http://"))) {
@@ -989,7 +1507,10 @@ object AutonomousKnowledgeEngine {
                 if (text.isBlank()) Pair("", null)
                 else Pair(text, WikiCitation("Tor Project Onionoo Consensus", "https://metrics.torproject.org/rs.html", "Dark Web Telemetry"))
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "Onionoo fetch unavailable: ${e.message}")
             Pair("", null)
         }
     }
@@ -1039,7 +1560,10 @@ object AutonomousKnowledgeEngine {
                 }
                 Pair(sb.toString().trim(), citations)
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "CVE intelligence unavailable: ${e.message}")
             Pair("", emptyList())
         }
     }
@@ -1078,7 +1602,10 @@ object AutonomousKnowledgeEngine {
                 }
                 Pair(sb.toString().trim(), citations)
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "Wikidata fetch unavailable: ${e.message}")
             Pair("", emptyList())
         }
     }
@@ -1114,7 +1641,10 @@ object AutonomousKnowledgeEngine {
                         if (sBody.isNotBlank()) JSONObject(sBody).optJSONObject("result") else null
                     } else null
                 }
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "PubMed summary unavailable: ${e.message}")
                 null
             }
 
@@ -1137,7 +1667,10 @@ object AutonomousKnowledgeEngine {
             }
 
             Pair(sb.toString().trim(), citations)
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "PubMed search unavailable: ${e.message}")
             Pair("", emptyList())
         }
     }
@@ -1211,7 +1744,12 @@ object AutonomousKnowledgeEngine {
                         primary
                     }
                 }
-            } catch (_: Exception) { null }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "Wiki generator search unavailable: ${e.message}")
+                null
+            }
         }
 
         fun fetchWikiSummary(lang: String, term: String): Pair<String, String>? {
@@ -1235,7 +1773,12 @@ object AutonomousKnowledgeEngine {
                     val title = json.optString("title", term)
                     if (extract.length >= 25) Pair(title, extract) else null
                 }
-            } catch (_: Exception) { null }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.d("AutonomousKnowledge", "Wiki summary fetch unavailable: ${e.message}")
+                null
+            }
         }
 
         if (isBengali) {
@@ -1319,7 +1862,10 @@ object AutonomousKnowledgeEngine {
                 }
                 sb.toString().trim()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "DDG instant answer unavailable: ${e.message}")
             ""
         }
     }
@@ -1365,7 +1911,10 @@ object AutonomousKnowledgeEngine {
                 }
                 sb.toString().trim()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "OpenAlex fetch unavailable: ${e.message}")
             ""
         }
     }
@@ -1422,7 +1971,10 @@ object AutonomousKnowledgeEngine {
                 }
                 sb.toString().trim()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "arXiv fetch unavailable: ${e.message}")
             ""
         }
     }
@@ -1473,7 +2025,10 @@ object AutonomousKnowledgeEngine {
                 }
                 sb.toString().trim()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.d("AutonomousKnowledge", "CrossRef fetch unavailable: ${e.message}")
             ""
         }
     }

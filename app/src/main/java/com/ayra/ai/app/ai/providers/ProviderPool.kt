@@ -208,7 +208,7 @@ class ProviderPool @JvmOverloads constructor(
         supervisorScope {
             val wikiDeferred: Deferred<String>? = if (shouldGroundWiki) {
                 async(Dispatchers.IO) {
-                    withTimeoutOrNull(if (isTimeSensitive) 7_200L else 4_500L) {
+                    withTimeoutOrNull(if (isTimeSensitive) 8_000L else 4_500L) {
                         val wikiJob = async {
                             runCatching {
                                 AutonomousKnowledgeEngine.queryMultiLayerWiki(
@@ -323,7 +323,7 @@ class ProviderPool @JvmOverloads constructor(
         collector: FlowCollector<AyraStreamEvent>,
         priorError: AyraError? = null
     ) {
-        val wikiAwaitMs = if (isTimeSensitiveQuery(request.prompt)) 6_500L else 3_500L
+        val wikiAwaitMs = if (isTimeSensitiveQuery(request.prompt)) 7_500L else 3_500L
         val wikiContext = if (wikiDeferred != null) {
             withTimeoutOrNull(wikiAwaitMs) { wikiDeferred.await() } ?: ""
         } else ""

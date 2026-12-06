@@ -368,7 +368,7 @@ fun VideoPlayerCard(
                     Text(
                         text = when {
                             playableVideoUri != null -> "Real MP4 Video Stream Playback"
-                            hasHyperframesPlayer -> parsed.studioStack.ifBlank { "Hyperframes × OpenMontage × Higgsfield 60fps" }
+                            hasHyperframesPlayer -> "${parsed.studioStack.ifBlank { "Hyperframes × OpenMontage × Higgsfield" }} Storyboard"
                             else -> "AI Motion Storyboard Preview"
                         },
                         style = MaterialTheme.typography.bodySmall,

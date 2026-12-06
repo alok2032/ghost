@@ -13,6 +13,7 @@ import android.location.LocationManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
@@ -20,7 +21,6 @@ import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import androidx.core.os.CancellationSignal
 import com.ayra.ai.app.vpn.AyraVpnPrivacyController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor

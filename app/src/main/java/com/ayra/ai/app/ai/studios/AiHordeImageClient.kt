@@ -59,7 +59,7 @@ object AiHordeImageClient {
         context: Context,
         prompt: String,
         aspectRatio: String = "1:1",
-        maxWaitMs: Long = 40_000L,
+        maxWaitMs: Long = 55_000L,
         pollIntervalMs: Long = 2_000L,
         baseUrlOverride: String? = null,
         httpClientOverride: OkHttpClient? = null,
@@ -72,9 +72,9 @@ object AiHordeImageClient {
             (baseUrl.startsWith("http://127.0.0.1") || baseUrl.startsWith("http://localhost"))
 
         val (width, height) = when (aspectRatio.trim()) {
-            "16:9" -> 768 to 448
-            "9:16" -> 448 to 768
-            else -> 640 to 640
+            "16:9" -> 704 to 384
+            "9:16" -> 384 to 704
+            else -> 576 to 576
         }
 
         val validSourceImageB64 = attachedImageBase64
@@ -101,7 +101,7 @@ object AiHordeImageClient {
                 JSONObject().apply {
                     put("sampler_name", "k_euler_a")
                     put("cfg_scale", 7.5)
-                    put("steps", 22)
+                    put("steps", 20)
                     put("width", width)
                     put("height", height)
                     put("n", 1)
@@ -154,7 +154,8 @@ object AiHordeImageClient {
             return@withContext AiHordeImageResult.Failure("AI Horde unreachable: ${e.message ?: "Network error"}")
         }
 
-        val deadline = System.currentTimeMillis() + maxWaitMs
+        val startMs = System.currentTimeMillis()
+        val deadline = startMs + maxWaitMs
         while (System.currentTimeMillis() < deadline) {
             currentCoroutineContext().ensureActive()
             delay(pollIntervalMs)
@@ -179,12 +180,13 @@ object AiHordeImageClient {
                         if (!statusJson.optBoolean("is_possible", true)) {
                             return@withContext AiHordeImageResult.Failure("AI Horde has no active workers matching this image request right now.")
                         }
+                        val done = statusJson.optBoolean("done", false)
+                        val elapsedMs = System.currentTimeMillis() - startMs
                         val queuePos = statusJson.optInt("queue_position", 0)
                         val estWaitSec = statusJson.optInt("wait_time", 0)
-                        if (queuePos > 18 && estWaitSec > 90 && !statusJson.optBoolean("done", false)) {
+                        if (!done && elapsedMs >= 10_000L && queuePos > 45 && estWaitSec > 240) {
                             return@withContext AiHordeImageResult.Failure("AI Horde community queue congested (position #$queuePos, est ${estWaitSec}s).")
                         }
-                        val done = statusJson.optBoolean("done", false)
                         val generations: JSONArray? = statusJson.optJSONArray("generations")
                         if (done && generations != null && generations.length() > 0) {
                             val first = generations.getJSONObject(0)
